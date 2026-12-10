@@ -102,8 +102,7 @@ func TestTextPayloadRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("UnmarshalSecretPayload failed: %v", err)
 	}
 
-	if decoded.Type != SecretTypeText || decoded.Text == nil ||
-		decoded.Text.Content != "recovery codes 1234 5678" {
+	if decoded.Type != SecretTypeText || decoded.Text == nil || decoded.Text.Content != "recovery codes: 1234 5678" {
 		t.Fatalf("decoded text mismatch %+v", decoded)
 	}
 
