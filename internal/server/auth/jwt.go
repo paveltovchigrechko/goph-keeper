@@ -23,7 +23,7 @@ func NewTokenManager(secret []byte, ttl time.Duration) (*TokenManager, error) {
 		return nil, fmt.Errorf("%w: jwt secret must be at least 16 bytes", domain.ErrInvalidInput)
 	}
 
-	if ttl < 0 {
+	if ttl <= 0 {
 		ttl = DefaultTokenTTL
 	}
 
