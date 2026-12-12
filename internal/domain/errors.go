@@ -7,4 +7,5 @@ var (
 	ErrNotFound      = errors.New("not found")
 	ErrConflict      = errors.New("version conflict")
 	ErrAlreadyExists = errors.New("already exists")
+	ErrUnauthorized  = errors.New("unauthorized")
 )
