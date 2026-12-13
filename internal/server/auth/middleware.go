@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"strings"
+
+	"github.com/paveltovchigrechko/goph-keeper/internal/server/httpapi"
 )
 
 type contextKey int
@@ -25,14 +27,14 @@ func Middleware(tokens *TokenManager) func(http.Handler) http.Handler {
 			header := r.Header.Get("Authorization")
 			const prefix = "Bearer "
 			if !strings.HasPrefix(header, prefix) {
-				writeJSONError(w, http.StatusUnauthorized, "missing or invalid authorization header")
+				httpapi.WriteError(w, http.StatusUnauthorized, "missing or invalid authorization header")
 				return
 			}
 
 			tokenStr := strings.TrimSpace(strings.TrimPrefix(header, prefix))
 			userID, err := tokens.Validate(tokenStr)
 			if err != nil {
-				writeJSONError(w, http.StatusUnauthorized, "invalid or expired token")
+				httpapi.WriteError(w, http.StatusUnauthorized, "invalid or expired token")
 				return
 			}
 
