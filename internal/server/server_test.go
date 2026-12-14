@@ -58,7 +58,7 @@ func TestConfigValidate(t *testing.T) {
 }
 
 func TestHeartzAndGracefulShutdown(t *testing.T) {
-	router := NewRouter(nil)
+	router := NewRouter(nil, nil, nil)
 	rec := httptest.NewRecorder()
 
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/heartz", nil))

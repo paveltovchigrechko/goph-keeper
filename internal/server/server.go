@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/paveltovchigrechko/goph-keeper/internal/server/auth"
+	"github.com/paveltovchigrechko/goph-keeper/internal/server/secrets"
 )
 
 type Server struct {
@@ -17,7 +18,7 @@ type Server struct {
 	tlsKeyFile  string
 }
 
-func NewRouter(authHandler *auth.Handler) http.Handler {
+func NewRouter(authHandler *auth.Handler, secretsHandler *secrets.Handler, protect func(http.Handler) http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /heartz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -27,6 +28,10 @@ func NewRouter(authHandler *auth.Handler) http.Handler {
 
 	if authHandler != nil {
 		authHandler.RegisterRoutes(mux)
+	}
+
+	if secretsHandler != nil {
+		secretsHandler.RegisterRoutes(mux, protect)
 	}
 
 	return mux
