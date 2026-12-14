@@ -9,6 +9,7 @@ import (
 
 	"github.com/paveltovchigrechko/goph-keeper/internal/server"
 	"github.com/paveltovchigrechko/goph-keeper/internal/server/auth"
+	"github.com/paveltovchigrechko/goph-keeper/internal/server/secrets"
 	"github.com/paveltovchigrechko/goph-keeper/internal/storage/postgres"
 )
 
@@ -36,11 +37,13 @@ func main() {
 		log.Fatalf("init token manager: %v", err)
 	}
 
-	userRepo := postgres.NewUserRepo(pool)
-	authService := auth.NewService(userRepo, tokens)
+	authService := auth.NewService(postgres.NewUserRepo(pool), tokens)
 	authHandler := auth.NewHandler(authService)
 
-	router := server.NewRouter(authHandler)
+	secretsService := secrets.NewService(postgres.NewSecretRepo(pool))
+	secretsHandler := secrets.NewHandler(secretsService)
+
+	router := server.NewRouter(authHandler, secretsHandler, auth.Middleware(tokens))
 	srv := server.New(cfg, router)
 
 	log.Printf("gophkeeper-server listening on %s", cfg.Addr)
