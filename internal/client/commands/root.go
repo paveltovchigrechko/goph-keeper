@@ -67,7 +67,16 @@ func NewRootCommand(opts Options) (*cobra.Command, error) {
 	root.PersistentFlags().StringVar(&a.serverFlag, "server", "",
 		fmt.Sprintf("server base URL (default: saved value or %s)", DefaultServerURL))
 
-	root.AddCommand(a.newVersionCommand(), a.newRegisterCommand(), a.newLoginCommand())
+	root.AddCommand(
+		a.newVersionCommand(),
+		a.newRegisterCommand(),
+		a.newLoginCommand(),
+		a.newAddCommand(),
+		a.newListCommand(),
+		a.newGetCommand(),
+		a.newUpdateCommand(),
+		a.newDeleteCommand(),
+	)
 	return root, nil
 }
 
@@ -93,12 +102,13 @@ func (a *app) serverURL(cfg config.Config) string {
 }
 
 // saveSession persists the session returned by the server.
-func (a *app) saveSession(serverURL string, res *api.AuthResult) error {
+func (a *app) saveSession(serverURL string, res *api.AuthResult, encKey []byte) error {
 	err := config.NewStore(a.configPath).Save(config.Config{
-		ServerURL: serverURL,
-		Login:     res.Login,
-		UserID:    res.UserID,
-		Token:     res.Token,
+		ServerURL:     serverURL,
+		Login:         res.Login,
+		UserID:        res.UserID,
+		Token:         res.Token,
+		EncryptionKey: append([]byte(nil), encKey...),
 	})
 	if err != nil {
 		return fmt.Errorf("save session: %w", err)
