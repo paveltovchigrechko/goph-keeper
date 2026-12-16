@@ -18,10 +18,11 @@ const (
 var ErrNotFound = errors.New("client config not found")
 
 type Config struct {
-	ServerURL string `json:"server_url"`
-	Login     string `json:"login"`
-	UserID    string `json:"iser_id"`
-	Token     string `json:"token"`
+	ServerURL     string `json:"server_url"`
+	Login         string `json:"login"`
+	UserID        string `json:"iser_id"`
+	Token         string `json:"token"`
+	EncryptionKey []byte `json:"encryption_key,omitempty"`
 }
 
 func (c Config) LoggenIn() bool {
