@@ -8,13 +8,18 @@ import (
 	"time"
 )
 
+// SecretType indentifies the kind of private data stored in a secret record.
 type SecretType string
 
 const (
+	// SecretTypeCredentials represents a login/password pair.
 	SecretTypeCredentials SecretType = "credentials"
-	SecretTypeText        SecretType = "text"
-	SecretTypeBinary      SecretType = "binary"
-	SecretTypeCard        SecretType = "card"
+	// SecretTypeText represents arbitrary plain-text data.
+	SecretTypeText SecretType = "text"
+	// SecretTypeBinary represents arbitrary binary data.
+	SecretTypeBinary SecretType = "binary"
+	// SecretTypeCard represents bakn card details.
+	SecretTypeCard SecretType = "card"
 )
 
 var (
@@ -23,6 +28,7 @@ var (
 	cardCVVRegex    = regexp.MustCompile(`^[0-9]{3,4}$`)
 )
 
+// IsValid reports whether t is one of the supported SecretType values.
 func (t SecretType) IsValid() bool {
 	switch t {
 	case SecretTypeCredentials, SecretTypeText, SecretTypeBinary, SecretTypeCard:
@@ -32,6 +38,7 @@ func (t SecretType) IsValid() bool {
 	}
 }
 
+// ParseSecretType parses a string into validated SecretType.
 func ParseSecretType(s string) (SecretType, error) {
 	st := SecretType(strings.ToLower(strings.TrimSpace(s)))
 	if !st.IsValid() {
@@ -41,11 +48,13 @@ func ParseSecretType(s string) (SecretType, error) {
 	return st, nil
 }
 
+// CredentialsData holds a login and password pair.
 type CredentialsData struct {
 	Login    string `json:"login"`
 	Password string `json:"password"`
 }
 
+// Validate checks that credentials fields are non-empty.
 func (c *CredentialsData) Validate() error {
 	if c == nil {
 		return fmt.Errorf("%w: credentials data is required", ErrInvalidInput)
@@ -62,10 +71,12 @@ func (c *CredentialsData) Validate() error {
 	return nil
 }
 
+// Textdata holds arbitrary user text data.
 type TextData struct {
 	Content string `json:"content"`
 }
 
+// Validate checks that text content is non-empty.
 func (t *TextData) Validate() error {
 	if t == nil {
 		return fmt.Errorf("%w: text data is required", ErrInvalidInput)
@@ -78,11 +89,13 @@ func (t *TextData) Validate() error {
 	return nil
 }
 
+// BinaryData holds arbitrary binary data and optional original filename.
 type BinaryData struct {
 	Filename string `json:"filename,omitempty"`
 	Data     []byte `json:"data"`
 }
 
+// Validate checks that binary data is non-empty.
 func (b *BinaryData) Validate() error {
 	if b == nil {
 		return fmt.Errorf("%w: binary data is required", ErrInvalidInput)
@@ -95,6 +108,7 @@ func (b *BinaryData) Validate() error {
 	return nil
 }
 
+// CardData holds bank card information.
 type CardData struct {
 	Number string `json:"number"`
 	Holder string `json:"holder"`
@@ -102,6 +116,8 @@ type CardData struct {
 	CVV    string `json:"cvv"`
 }
 
+// Validate checks bank card fields for required presence and format.
+// Spaces and hyphens are stripped from Number before length/digit validation.
 func (c *CardData) Validate() error {
 	if c == nil {
 		return fmt.Errorf("%w: card data is required", ErrInvalidInput)
@@ -127,6 +143,9 @@ func (c *CardData) Validate() error {
 	return nil
 }
 
+// SecretPayload is the plaintext envelope encrypted by the client before upload
+// and decrypted after download. It bundles exactly one typed secret payload
+// together with arbitrary text metadata.
 type SecretPayload struct {
 	Type        SecretType        `json:"type"`
 	Metadata    map[string]string `json:"metadata,omitempty"`
@@ -136,6 +155,7 @@ type SecretPayload struct {
 	Card        *CardData         `json:"card,omitempty"`
 }
 
+// NewCredentialsPayload constructs a validated SecretPayload for a login/password pair.
 func NewCredentialsPayload(data CredentialsData, metadata map[string]string) (*SecretPayload, error) {
 	p := &SecretPayload{
 		Type:        SecretTypeCredentials,
@@ -150,6 +170,7 @@ func NewCredentialsPayload(data CredentialsData, metadata map[string]string) (*S
 	return p, nil
 }
 
+// NewTextPayload constructs a validated SecretPayload for arbitrary text data.
 func NewTextPayload(data TextData, metadata map[string]string) (*SecretPayload, error) {
 	p := &SecretPayload{
 		Type:     SecretTypeText,
@@ -164,6 +185,7 @@ func NewTextPayload(data TextData, metadata map[string]string) (*SecretPayload, 
 	return p, nil
 }
 
+// NewBinaryPayload constructs a validated SecretPayload for arbitrary binary data.
 func NewBinaryPayload(data BinaryData, metadata map[string]string) (*SecretPayload, error) {
 	dataCopy := &BinaryData{
 		Filename: data.Filename,
@@ -183,6 +205,7 @@ func NewBinaryPayload(data BinaryData, metadata map[string]string) (*SecretPaylo
 	return p, nil
 }
 
+// NewCardPayload constructs a validated SecretPayload for bank card details.
 func NewCardPayload(data CardData, metadata map[string]string) (*SecretPayload, error) {
 	p := &SecretPayload{
 		Type:     SecretTypeCard,
@@ -197,6 +220,8 @@ func NewCardPayload(data CardData, metadata map[string]string) (*SecretPayload, 
 	return p, nil
 }
 
+// Validate ensures the payload has a valid Type, contains the matching types data,
+// has no extraneous typed data populated,a nd has no empty metadata keys.
 func (p *SecretPayload) Validate() error {
 	if p == nil {
 		return fmt.Errorf("%w: secret payload is required", ErrInvalidInput)
@@ -248,6 +273,7 @@ func (p *SecretPayload) Validate() error {
 	}
 }
 
+// Marshal validates and serializes the SecretPayload to JSON bytes.
 func (p *SecretPayload) Marshal() ([]byte, error) {
 	if err := p.Validate(); err != nil {
 		return nil, err
@@ -256,6 +282,7 @@ func (p *SecretPayload) Marshal() ([]byte, error) {
 	return json.Marshal(p)
 }
 
+// UnmarchalSecretPayload deserializes JSON bytes into a SecretPayload and validates it.
 func UnmarshalSecretPayload(data []byte) (*SecretPayload, error) {
 	var p SecretPayload
 	if err := json.Unmarshal(data, &p); err != nil {
@@ -269,6 +296,8 @@ func UnmarshalSecretPayload(data []byte) (*SecretPayload, error) {
 	return &p, nil
 }
 
+// SecretRecord represents an encrypted secret persisted on the server.
+// CipherText contains the client-encrypted SecretPayload.
 type SecretRecord struct {
 	ID         string     `json:"id"`
 	OwnerID    string     `json:"owner_id"`
@@ -279,6 +308,8 @@ type SecretRecord struct {
 	Deleted    bool       `json:"deleted"`
 }
 
+// Validate checks that a SecretRecord has a valid type, non-empty ciphertext (unless deleted),
+// and a positive version number.
 func (r *SecretRecord) Validate() error {
 	if r == nil {
 		return fmt.Errorf("%w: secret record is required", ErrInvalidInput)

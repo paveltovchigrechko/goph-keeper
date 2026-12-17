@@ -12,26 +12,39 @@ import (
 )
 
 const (
-	KeyLength                  = 32
-	SaltLength                 = 16
-	DefaultArgonTime    uint32 = 3
-	DefaultArgonMemory  uint32 = 64 * 1024
-	DefaultArgonThreads uint8  = 4
+	// KeyLength is the byte length or derived keys (256 bits).
+	KeyLength = 32
+	// SaltLength is the required byte length of a per-user KDF salt (128 bits).
+	SaltLength = 16
+	// DefaultArgonTime is the default Argon2id iteration count.
+	DefaultArgonTime uint32 = 3
+	// DefaultArgon Memory is the default Argon2id memory cost in KiB (64 MiB).
+	DefaultArgonMemory uint32 = 64 * 1024
+	// DefaultArgonThreads is the default Argon2id parallelise factor.
+	DefaultArgonThreads uint8 = 4
 
 	authKeyInfo = "gophkeeper-auth-v1"
 	encKeyInfo  = "gophkeeper-enc-v1"
 )
 
 var (
+	// ErrInvalidPassword indicates an empty master password was supplied for key derivation.
 	ErrInvalidPassword = errors.New("password must not be empty")
-	ErrInvalidSalt     = errors.New("salt must be at least 16 bytes")
+	// ErrInvalidSalt indicates a salt shorter than SaltLength was supplied for key derivation.
+	ErrInvalidSalt = errors.New("salt must be at least 16 bytes")
 )
 
+// DerivedKeys holds the domain-separated sryptographic keys derived from a user's
+// master password and per-user salt.
 type DerivedKeys struct {
-	AuthSecret    []byte
+	// AuthSecret is sent to the server during registration and login; it is never
+	// used for encrypting secret payloads.
+	AuthSecret []byte
+	// EncryptionKey is kept on the client side to encrypt and decrypt secret payloads.
 	EncryptionKey []byte
 }
 
+// Zero overwrites key material in memory with zero bytes.
 func (k *DerivedKeys) Zero() {
 	if k == nil {
 		return
@@ -41,6 +54,7 @@ func (k *DerivedKeys) Zero() {
 	clear(k.EncryptionKey)
 }
 
+// GenerateSalt returns a cryptographically secure random salt of SaltLength bytes.
 func GenerateSalt() ([]byte, error) {
 	return generateSaltFrom(rand.Reader)
 }
@@ -54,6 +68,8 @@ func generateSaltFrom(r io.Reader) ([]byte, error) {
 	return salt, nil
 }
 
+// DeriveKeys derives independent AuthSecret and EncryptionKey values from a user's
+// master password and per-user salt using Argon2id followed by HKDF-SHA256.
 func DeriveKeys(password string, salt []byte) (*DerivedKeys, error) {
 	if password == "" {
 		return nil, ErrInvalidPassword

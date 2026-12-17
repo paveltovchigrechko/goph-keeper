@@ -10,11 +10,15 @@ import (
 )
 
 var (
-	ErrInvalidKey        = errors.New("encryption key must be 32 bytes")
+	// ErrInvalidKey indicates that the supplied encryption key does not have length KeyLength.
+	ErrInvalidKey = errors.New("encryption key must be 32 bytes")
+	// ErrInvalidCiphertext indicates that the ciphertext is too short to contain a valid nonce and tag.
 	ErrInvalidCiphertext = errors.New("ciphertext is too short")
-	ErrDecryptionFailed  = errors.New("decryption failed")
+	// ErrDecryptionFailed indicates that authentication or decryption of the ciphertext failed.
+	ErrDecryptionFailed = errors.New("decryption failed")
 )
 
+// Encrypt encrypts plaintext using AES-256-GCM with a random nonce prepended to the result.
 func Encrypt(key, plaintext []byte) ([]byte, error) {
 	return encryptWithRand(key, plaintext, rand.Reader)
 }
@@ -43,6 +47,8 @@ func encryptWithRand(key, plaintext []byte, r io.Reader) ([]byte, error) {
 	return gcm.Seal(nonce, nonce, plaintext, nil), nil
 }
 
+// Decrypt authenticate and decrypts ciphertext produced by Encrypt using AES-256-GCM.
+// The key must be exactly KeyLength bytes.
 func Decrypt(key, ciphertext []byte) ([]byte, error) {
 	if len(key) != KeyLength {
 		return nil, ErrInvalidKey

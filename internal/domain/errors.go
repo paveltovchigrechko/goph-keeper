@@ -3,9 +3,14 @@ package domain
 import "errors"
 
 var (
-	ErrInvalidInput  = errors.New("invalid input")
-	ErrNotFound      = errors.New("not found")
-	ErrConflict      = errors.New("version conflict")
+	// ErrInvalidInout indicates that provided domain data failed validation.
+	ErrInvalidInput = errors.New("invalid input")
+	// ErrNotFound indicates that the requested entity does not exist.
+	ErrNotFound = errors.New("not found")
+	// ErrConflict indicates an optimistic concurrency mismatch on update or delete.
+	ErrConflict = errors.New("version conflict")
+	// ErrAlreadyExists indicates that a unique entity (a user login) already exists.
 	ErrAlreadyExists = errors.New("already exists")
-	ErrUnauthorized  = errors.New("unauthorized")
+	// ErrUnauthorized indicates missing, invalid, or insufficient credentials or ownership.
+	ErrUnauthorized = errors.New("unauthorized")
 )
