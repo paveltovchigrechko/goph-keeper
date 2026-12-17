@@ -12,6 +12,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// errInvalidCredentials is used for both unknown logins and wrong master passwords,
+// so the CLI does not reveal which of them failed.
 var errInvalidCredentials = errors.New("invalid login or master password")
 
 func (a *app) newRegisterCommand() *cobra.Command {

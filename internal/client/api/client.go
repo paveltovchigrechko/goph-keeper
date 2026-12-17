@@ -1,3 +1,6 @@
+// Package api implements the HTTPS JSON client that the GophKeeper CLI uses to talk
+// to the server. Wire types here intentionally mirror the server's JSON contract
+// without importing server packages.
 package api
 
 import (
@@ -18,17 +21,20 @@ const (
 	maxResponseBytes = 16 << 20
 )
 
+// Client calls the GophKeeper server API. A bearer token set via SetToken method is sent with every request.
 type Client struct {
 	baseURL string
 	http    *http.Client
 	token   string
 }
 
+// APIError is returned when the server responds with a status code equal or greated than 400.
 type APIError struct {
 	StatusCode int
 	Message    string
 }
 
+// Error implements the error interface.
 func (e *APIError) Error() string {
 	if e.Message == "" {
 		return fmt.Sprintf("server responded with status %d", e.StatusCode)
@@ -43,6 +49,8 @@ func IsStatus(err error, code int) bool {
 	return errors.As(err, &apiErr) && apiErr.StatusCode == code
 }
 
+// New constructs a Client for the server at baseURL (must be absolute HTTP or HTTPS URL).
+// If httpClient is nil, an http.Client with 30-second timeout is used.
 func New(baseURL string, httpClient *http.Client) (*Client, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil {
@@ -60,10 +68,13 @@ func New(baseURL string, httpClient *http.Client) (*Client, error) {
 	return &Client{baseURL: strings.TrimRight(u.String(), "/"), http: httpClient}, nil
 }
 
+// SetToken sets the bearer token uesd for subsequent requests.
 func (c *Client) SetToken(token string) {
 	c.token = token
 }
 
+// do performs a JSON request. reqBody and respBody may be nil. Responses with status
+// equal or greater than 400 are returned as APIError.
 func (c *Client) do(ctx context.Context, method, path string, reqBody, respBody any) error {
 	var body io.Reader
 	if reqBody != nil {
@@ -112,6 +123,7 @@ func (c *Client) do(ctx context.Context, method, path string, reqBody, respBody 
 	return nil
 }
 
+// readErrorMessage extracts the "error" field of a server error body. It returns "" if the body is absent.
 func readErrorMessage(r io.Reader) string {
 	var body struct {
 		Error string `json:"error"`

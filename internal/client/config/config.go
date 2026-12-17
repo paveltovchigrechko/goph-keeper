@@ -1,3 +1,5 @@
+// Package config persists the GophKeeper CLI session in
+// a per-user JSON file with owner-only permissions.
 package config
 
 import (
@@ -15,8 +17,10 @@ const (
 	filePerm = 0o600
 )
 
+// ErrNotFound indicates that no client configuration file exists yet.
 var ErrNotFound = errors.New("client config not found")
 
+// Config is the persisted client session.
 type Config struct {
 	ServerURL     string `json:"server_url"`
 	Login         string `json:"login"`
@@ -25,10 +29,12 @@ type Config struct {
 	EncryptionKey []byte `json:"encryption_key,omitempty"`
 }
 
+// LoggedIn reports whether the config holds an access token.
 func (c Config) LoggenIn() bool {
 	return c.Token != ""
 }
 
+// DefaultPath returns the default config location: ~/.gophkeeper/config.json
 func DefaultPath() (string, error) {
 	home, err := os.UserHomeDir()
 
@@ -39,18 +45,22 @@ func DefaultPath() (string, error) {
 	return filepath.Join(home, dirName, fileName), nil
 }
 
+// Store reads and writes the client config at a fixed path.
 type Store struct {
 	path string
 }
 
+// NewStore constructs a Store for the config file at path.
 func NewStore(path string) *Store {
 	return &Store{path: path}
 }
 
+// Path returns the file path managed by the Store.
 func (s *Store) Path() string {
 	return s.path
 }
 
+// Load reads the config file. Returns ErrNotFound if the file does not exist.
 func (s *Store) Load() (Config, error) {
 	raw, err := os.ReadFile(s.path)
 
@@ -71,6 +81,8 @@ func (s *Store) Load() (Config, error) {
 	return cfg, err
 }
 
+// Save atomically replaces the config file with cfg. The parent directory is created
+// with owner-only permissions, and the file is written with 0600 permissions.
 func (s *Store) Save(cfg Config) error {
 	dir := filepath.Dir(s.path)
 
@@ -83,6 +95,8 @@ func (s *Store) Save(cfg Config) error {
 		return fmt.Errorf("encode config: %w", err)
 	}
 
+	// Write to a temp file in the same directory, then rename, so a crash never leaves
+	// a truncated config behind.
 	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temp config: %w", err)

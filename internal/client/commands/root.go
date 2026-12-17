@@ -1,3 +1,6 @@
+// Package commands miplements the GphKeeper CLI command tree.
+// Dependencies are injected via Options, so the package can be tested
+// without a terminal or a real server.
 package commands
 
 import (
@@ -13,23 +16,34 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// DefaultServerURL is used when no flag or config provides a server address.
 const DefaultServerURL = "https://localhost:8443"
 
+// BuildInfo describes the client binary.
 type BuildInfo struct {
 	Version   string
 	BuildDate string
 }
 
+// Prompter collects interactive input for user.
 type Prompter interface {
+	// ReadLine returns a line of visible input after showing prompt.
 	ReadLine(prompt string) (string, error)
+	// ReadPassword return a line of secret input (as password) after showing prompt.
 	ReadPassword(prompt string) (string, error)
 }
 
+// Options configures the command tree.
 type Options struct {
-	Info       BuildInfo
-	Out        io.Writer
-	Prompter   Prompter
+	// Info is reported by the version command.
+	Info BuildInfo
+	// Out receives commend output. Defaults to os.Stdout.
+	Out io.Writer
+	// Prompter collects interactive input.
+	Prompter Prompter
+	// ConfigPath overrides the configuration file location. Defaults to ~/.gophkeeper/config.json.
 	ConfigPath string
+	// HTTPClient is used for server calls.
 	HTTPClient *http.Client
 }
 
@@ -39,6 +53,7 @@ type app struct {
 	serverFlag string
 }
 
+// NewRootCommand builds the gophkeeper command tree.
 func NewRootCommand(opts Options) (*cobra.Command, error) {
 	if opts.Prompter == nil {
 		return nil, errors.New("prompter is required")

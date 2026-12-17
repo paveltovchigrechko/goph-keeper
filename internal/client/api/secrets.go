@@ -11,6 +11,7 @@ import (
 	"github.com/paveltovchigrechko/goph-keeper/internal/domain"
 )
 
+// Secret is the wire representation of an encrypted secret record returned by the server.
 type Secret struct {
 	ID         string            `json:"id"`
 	Type       domain.SecretType `json:"type"`
@@ -35,6 +36,7 @@ type listSecretsResponse struct {
 	Secrets []Secret `json:"secrets"`
 }
 
+// CreateSecret uploads a new client-encrypted secret record and returbs the stored metadata.
 func (c *Client) CreateSecret(ctx context.Context, secretType domain.SecretType, ciphertext []byte) (*Secret, error) {
 	var out Secret
 	req := createSecretRequest{Type: secretType, Ciphertext: ciphertext}
@@ -46,6 +48,8 @@ func (c *Client) CreateSecret(ctx context.Context, secretType domain.SecretType,
 	return &out, nil
 }
 
+// ListSecrets returns all active secrets for the authorized user.
+// If since is not nil, returns all records modified after since, including deletion marks.
 func (c *Client) ListSecrets(ctx context.Context, since *time.Time) ([]Secret, error) {
 	path := "/api/v1/secrets"
 	if since != nil {
@@ -63,6 +67,7 @@ func (c *Client) ListSecrets(ctx context.Context, since *time.Time) ([]Secret, e
 	return resp.Secrets, nil
 }
 
+// GetSecret retrieves a single active encrypted secret by ID.
 func (c *Client) GetSecret(ctx context.Context, id string) (*Secret, error) {
 	var out Secret
 	path := "/api/v1/secrets/" + url.PathEscape(id)
@@ -74,6 +79,8 @@ func (c *Client) GetSecret(ctx context.Context, id string) (*Secret, error) {
 	return &out, nil
 }
 
+// UpdateSecret replaces an existing secret's type and ciphertext if version matches the server-side version.
+// Return an *APIError with status 409 on version conflict.
 func (c *Client) UpdateSecret(ctx context.Context, id string, version int64, secretType domain.SecretType, ciphertext []byte) (*Secret, error) {
 	var out Secret
 	path := "/api/v1/secrets/" + url.PathEscape(id)
@@ -86,6 +93,8 @@ func (c *Client) UpdateSecret(ctx context.Context, id string, version int64, sec
 	return &out, nil
 }
 
+// DeleteSecret deletes a secret if version matches the server-side current version.
+// Returns an *APIError with status 409 on version conflict.
 func (c *Client) DeleteSecret(ctx context.Context, id string, version int64) error {
 	path := fmt.Sprintf("/api/v1/secrets/%s?version=%s", url.PathEscape(id), strconv.FormatInt(version, 10))
 	return c.do(ctx, http.MethodDelete, path, nil, nil)

@@ -6,6 +6,7 @@ import (
 	"net/http"
 )
 
+// AuthResult is the session returned by the server after successful registration or login.
 type AuthResult struct {
 	Token  string `json:"token"`
 	UserID string `json:"user_id"`
@@ -31,6 +32,8 @@ type loginRequest struct {
 	AuthSecret []byte `json:"auth_secret"`
 }
 
+// Salt fetches the per-user-KDF salt for deriving login keys.
+// Returns an *APIError with status 404 if the login is unknown.
 func (c *Client) Salt(ctx context.Context, login string) ([]byte, error) {
 	var resp saltResponse
 
@@ -41,6 +44,7 @@ func (c *Client) Salt(ctx context.Context, login string) ([]byte, error) {
 	return resp.KDFSalt, nil
 }
 
+// Register creates a new account with the derived authSecret and kdfSalt, returning the new session.
 func (c *Client) Register(ctx context.Context, login string, authSecret, kdfSalt []byte) (*AuthResult, error) {
 	var res AuthResult
 	req := registerRequest{Login: login, AuthSecret: authSecret, KDFSalt: kdfSalt}
@@ -56,6 +60,7 @@ func (c *Client) Register(ctx context.Context, login string, authSecret, kdfSalt
 	return &res, nil
 }
 
+// Login authenticates with the derived authSecret, returning a new session.
 func (c *Client) Login(ctx context.Context, login string, authSecret []byte) (*AuthResult, error) {
 	var res AuthResult
 	req := loginRequest{Login: login, AuthSecret: authSecret}
