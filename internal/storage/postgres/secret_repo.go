@@ -11,16 +11,19 @@ import (
 	"github.com/paveltovchigrechko/goph-keeper/internal/storage"
 )
 
+// SecretRepo implements storage.SecretRepository interface.
 type SecretRepo struct {
 	db DB
 }
 
 var _ storage.SecretRepository = (*SecretRepo)(nil)
 
+// NewSecretRepo constructs a PostgreSQL SecretRepo.
 func NewSecretRepo(db DB) *SecretRepo {
 	return &SecretRepo{db: db}
 }
 
+// Create inserts a new encrypted secret record with vertsion 1 and returns the persisted record.
 func (r *SecretRepo) Create(ctx context.Context, record *domain.SecretRecord) (*domain.SecretRecord, error) {
 	if record == nil {
 		return nil, fmt.Errorf("%w: secret record is required", domain.ErrInvalidInput)
@@ -46,6 +49,8 @@ func (r *SecretRepo) Create(ctx context.Context, record *domain.SecretRecord) (*
 	return scanSecretRow(r.db.QueryRow(ctx, query, record.OwnerID, string(record.Type), record.CipherText))
 }
 
+// GetByID fetches a single active secret owned by ownerID.
+// Returns domain.ErrNotfound when no matching active secret exists.
 func (r *SecretRepo) GetByID(ctx context.Context, ownerID, id string) (*domain.SecretRecord, error) {
 	const query = `
 		SELECT id::text, owner_id::text, type, ciphertext, version, updated_at, deleted
@@ -65,6 +70,7 @@ func (r *SecretRepo) GetByID(ctx context.Context, ownerID, id string) (*domain.S
 	return rec, nil
 }
 
+// ListByOwner returns all active secrets owned by ownerID.
 func (r *SecretRepo) ListByOwner(ctx context.Context, ownerID string) ([]*domain.SecretRecord, error) {
 	const query = `
 		SELECT id::text, owner_id::text, type, ciphertext, version, updated_at, deleted
@@ -82,6 +88,8 @@ func (r *SecretRepo) ListByOwner(ctx context.Context, ownerID string) ([]*domain
 	return collectSecrets(rows)
 }
 
+// ListUpdatedSince returns all secrets owned by ownerID and updated after since.
+// The returned list includes deleted marks.
 func (r *SecretRepo) ListUpdatedSince(ctx context.Context, ownerID string, since time.Time) ([]*domain.SecretRecord, error) {
 	const query = `
 		SELECT id::text, owner_id::text, type, ciphertext, version, updated_at, deleted
@@ -99,6 +107,8 @@ func (r *SecretRepo) ListUpdatedSince(ctx context.Context, ownerID string, since
 	return collectSecrets(rows)
 }
 
+// Update atomically updates a secret's type and ciphertext if the record.Version matches the current version.
+// Returns domain.ErrConflict if the record exists with a different version, or domain.ErrNotFound is absent.
 func (r *SecretRepo) Update(ctx context.Context, record *domain.SecretRecord) (*domain.SecretRecord, error) {
 	if record == nil {
 		return nil, fmt.Errorf("%w: secret record is required", domain.ErrInvalidInput)
@@ -139,6 +149,8 @@ func (r *SecretRepo) Update(ctx context.Context, record *domain.SecretRecord) (*
 	return updated, nil
 }
 
+// Delete deletes an active secret owned by ownerID if expectedVersion matches the current version.
+// Returns domain.ErrConflict if the record exists with a different version, or domain.ErrNotFound is absent.
 func (r *SecretRepo) Delete(ctx context.Context, ownerID, id string, expectedVersion int64) error {
 	if expectedVersion < 1 {
 		return fmt.Errorf("%w: expected version must be greater or equal to 1", domain.ErrInvalidInput)

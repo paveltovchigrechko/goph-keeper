@@ -17,6 +17,7 @@ type DB interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
+// NewPool creates and verifies a PostgreSQL connection pool for the given DSN.
 func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	if dsn == "" {
 		return nil, fmt.Errorf("postgres dsn is required")

@@ -12,6 +12,7 @@ import (
 //go:embed migrations/*.sql
 var migrationFS embed.FS
 
+// Migrate applies all embedded SQL migrations that have not yet been recorded in schema_migrations.
 func Migrate(ctx context.Context, db DB) error {
 	return migrateFS(ctx, db, migrationFS, "migrations")
 }

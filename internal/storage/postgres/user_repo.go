@@ -13,16 +13,20 @@ import (
 
 const pgUniqueViolationCode = "23505"
 
+// UserRepo implements storage.UserRepository interface.
 type UserRepo struct {
 	db DB
 }
 
 var _ storage.UserRepostirory = (*UserRepo)(nil)
 
+// NewUserRepo constructs a PostgreSQL UserRepo.
 func NewUserRepo(db DB) *UserRepo {
 	return &UserRepo{db: db}
 }
 
+// Create inserts a new user record and returns the created user.
+// Returns domain.ErrAlreadyExists when the login is not unique.
 func (r *UserRepo) Create(ctx context.Context, user *domain.User) (*domain.User, error) {
 	if user == nil {
 		return nil, fmt.Errorf("%w: user is required", domain.ErrInvalidInput)
@@ -62,6 +66,8 @@ func (r *UserRepo) Create(ctx context.Context, user *domain.User) (*domain.User,
 	return created, nil
 }
 
+// GetByLogin fetches a user by unique login.
+// Returns domain.ErrNotFound when no matching user exists.
 func (r *UserRepo) GetByLogin(ctx context.Context, login string) (*domain.User, error) {
 	const query = `
 		SELECT id::text, login, auth_hash, kdf_salt, created_at
@@ -88,6 +94,8 @@ func (r *UserRepo) GetByLogin(ctx context.Context, login string) (*domain.User, 
 	return u, nil
 }
 
+// GetbyID fetches a user by unique identifier.
+// Returns domain.ErrNotFound when no matching user exists.
 func (r *UserRepo) GetByID(ctx context.Context, id string) (*domain.User, error) {
 	const query = `
 		SELECT id::text, login, auth_hash, kdf_salt, created_at
