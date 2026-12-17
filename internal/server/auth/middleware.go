@@ -12,15 +12,19 @@ type contextKey int
 
 const userIDContextKey contextKey = iota
 
+// ContextWithUserID returns a derived context carrying the authenticated user ID.
 func ContextWithUserID(ctx context.Context, userID string) context.Context {
 	return context.WithValue(ctx, userIDContextKey, userID)
 }
 
+// UserIDFromContext extracts the authenticated user ID from ctx, if present.
 func UserIDFromContext(ctx context.Context) (string, bool) {
 	id, ok := ctx.Value(userIDContextKey).(string)
 	return id, ok && id != ""
 }
 
+// Middleware returns an HTTP middleware that validates Bearer JWT access tokens
+// and injects the authenticated user ID into the request context.
 func Middleware(tokens *TokenManager) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

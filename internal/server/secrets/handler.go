@@ -10,19 +10,25 @@ import (
 	"github.com/paveltovchigrechko/goph-keeper/internal/server/httpapi"
 )
 
+// MaxRequestBytes limits secret request bodies. It leaves room for base64 expansion
+// of MaxCiphertextBytes plus JSON envelope overhead.
 const MaxRequestBytes = MaxCiphertextBytes + 1<<20
 
+// CreateRequest is the JSON body accepted by POST /api/v1/secrets.
 type CreateRequest struct {
 	Type       string `json:"type"`
 	Ciphertext []byte `json:"ciphertext"`
 }
 
+// UpdateRequest is the JSON body accepted by POST /api/v1/secrets/{id}.
+// Version must match the currently stored version of the secret.
 type UpdateRequest struct {
 	Type       string `json:"type"`
 	Ciphertext []byte `json:"ciphertext"`
 	Version    int64  `json:"version"`
 }
 
+// SecretResponse is the JSON body representation of a secret record.
 type SecretResponse struct {
 	ID         string            `json:"id"`
 	Type       domain.SecretType `json:"type"`
@@ -32,20 +38,24 @@ type SecretResponse struct {
 	Deleted    bool              `json:"deleted"`
 }
 
+// ListResponse is the JSON body returned by POST /api/v1/secrets.
 type ListResponse struct {
 	Secrets []SecretResponse `json:"secrets"`
 }
 
+// Handler exposes the authenticated secrets over HTTP API.
 type Handler struct {
 	service *Service
 }
 
+// NewHandler constructs a secrets HTTP handler.
 func NewHandler(service *Service) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
+// RegisterRoutes mounts the secret API routes into mux.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux, protect func(http.Handler) http.Handler) {
 	mux.Handle("POST /api/v1/secrets", protect(http.HandlerFunc(h.handleCreate)))
 	mux.Handle("GET /api/v1/secrets", protect(http.HandlerFunc(h.handleList)))
@@ -178,6 +188,7 @@ func (h *Handler) handleDelete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// ownerFromRequest extracts the authenticated user ID.
 func ownerFromRequest(w http.ResponseWriter, r *http.Request) (string, bool) {
 	ownerID, ok := auth.UserIDFromContext(r.Context())
 	if !ok {

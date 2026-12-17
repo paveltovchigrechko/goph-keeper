@@ -12,12 +12,16 @@ import (
 	"github.com/paveltovchigrechko/goph-keeper/internal/server/secrets"
 )
 
+// Server wraps an http.Server configured for GophKeeper with optional TLS.
 type Server struct {
 	httpServer  *http.Server
 	tlsCertFile string
 	tlsKeyFile  string
 }
 
+// NewRouter constructs the root HTTP handler mounting other routes.
+// Secrets routes are are wrapped with protect and are only mounted
+// when both secretsHandler and pretect are not nil.
 func NewRouter(authHandler *auth.Handler, secretsHandler *secrets.Handler, protect func(http.Handler) http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /heartz", func(w http.ResponseWriter, _ *http.Request) {
@@ -37,6 +41,7 @@ func NewRouter(authHandler *auth.Handler, secretsHandler *secrets.Handler, prote
 	return mux
 }
 
+// New creates a configured Server instance.
 func New(cfg Config, handler http.Handler) *Server {
 	return &Server{
 		httpServer: &http.Server{
@@ -52,6 +57,8 @@ func New(cfg Config, handler http.Handler) *Server {
 	}
 }
 
+// ListenAndServe starts serving requests on the configured address and shuts down
+// when ctx is canceled.
 func (s *Server) ListenAndServe(ctx context.Context) error {
 	ln, err := net.Listen("tcp", s.httpServer.Addr)
 
@@ -62,6 +69,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	return s.Serve(ctx, ln)
 }
 
+// Serve accepts incoming connections on ln and shuts down when ctx is canceled.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	errCh := make(chan error, 1)
 	go func() {

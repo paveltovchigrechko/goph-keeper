@@ -9,6 +9,7 @@ import (
 	"github.com/paveltovchigrechko/goph-keeper/internal/domain"
 )
 
+// DefaultTokenTTL is the default validity duration for issued JWT access tokens.
 const DefaultTokenTTL = 24 * time.Hour
 
 // TokenManager signs and validates HMAC-SHA256 JWT tokens.
@@ -18,6 +19,7 @@ type TokenManager struct {
 	now    func() time.Time
 }
 
+// NewTokenManager constructs a TokenManager with the given HMAC signing secret and token TTL.
 func NewTokenManager(secret []byte, ttl time.Duration) (*TokenManager, error) {
 	if len(secret) < 16 {
 		return nil, fmt.Errorf("%w: jwt secret must be at least 16 bytes", domain.ErrInvalidInput)
@@ -34,6 +36,7 @@ func NewTokenManager(secret []byte, ttl time.Duration) (*TokenManager, error) {
 	}, nil
 }
 
+// Generate creates a signed JWT access token whose Subject clain is userID.
 func (m *TokenManager) Generate(userID string) (string, error) {
 	if userID == "" {
 		return "", fmt.Errorf("%w: iser id is required", domain.ErrInvalidInput)
@@ -55,6 +58,8 @@ func (m *TokenManager) Generate(userID string) (string, error) {
 	return signed, nil
 }
 
+// Validate verifies a JWT access token's signature and expiration and returns the user ID.
+// Returns domain.ErrUnauthorized for any invalid, malformed, or expired token.
 func (m *TokenManager) Validate(tokenString string) (string, error) {
 	if tokenString == "" {
 		return "", domain.ErrUnauthorized
@@ -80,6 +85,7 @@ func (m *TokenManager) Validate(tokenString string) (string, error) {
 	return claims.Subject, nil
 }
 
+// IsTokenExpired reports whether err represents a token expiration error.
 func IsTokenExpired(err error) bool {
 	return errors.Is(err, jwt.ErrTokenExpired)
 }

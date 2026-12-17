@@ -10,20 +10,24 @@ import (
 	"github.com/paveltovchigrechko/goph-keeper/internal/storage"
 )
 
+// MaxCiphertextBytes is the maximum size of a single encrypted secret payload (10 MiB).
 const MaxCiphertextBytes = 10 << 20
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
+// Service implements owner-scoped logic over a storage.SecretRepository.
 type Service struct {
 	repo storage.SecretRepository
 }
 
+// NewService constructs a secrets Service backed by repo.
 func NewService(repo storage.SecretRepository) *Service {
 	return &Service{
 		repo: repo,
 	}
 }
 
+// Create stores a new encrypted secret for ownerID with version 1.
 func (s *Service) Create(ctx context.Context, ownerID string, secretType domain.SecretType, ciphertext []byte) (*domain.SecretRecord, error) {
 	if err := validateOwner(ownerID); err != nil {
 		return nil, err
@@ -43,6 +47,8 @@ func (s *Service) Create(ctx context.Context, ownerID string, secretType domain.
 	return s.repo.Create(ctx, rec)
 }
 
+// Get returns an active secret owned by ownerID.
+// Returns domain.ErrNotFound if the secret is missing, deleted, or owned by another user.
 func (s *Service) Get(ctx context.Context, ownerID, id string) (*domain.SecretRecord, error) {
 	if err := validateOwner(ownerID); err != nil {
 		return nil, err
@@ -55,6 +61,7 @@ func (s *Service) Get(ctx context.Context, ownerID, id string) (*domain.SecretRe
 	return s.repo.GetByID(ctx, ownerID, id)
 }
 
+// List returns all active secrets owned by ownerID.
 func (s *Service) List(ctx context.Context, ownerId string) ([]*domain.SecretRecord, error) {
 	if err := validateOwner(ownerId); err != nil {
 		return nil, err
@@ -63,6 +70,8 @@ func (s *Service) List(ctx context.Context, ownerId string) ([]*domain.SecretRec
 	return s.repo.ListByOwner(ctx, ownerId)
 }
 
+// ListUpdatedSince returns all secrets owned by ownerID modified after since,
+// including deletion marks for applying remote deletions from the client side.
 func (s *Service) ListUpdatedSince(ctx context.Context, ownerID string, since time.Time) ([]*domain.SecretRecord, error) {
 	if err := validateOwner(ownerID); err != nil {
 		return nil, err
@@ -71,6 +80,8 @@ func (s *Service) ListUpdatedSince(ctx context.Context, ownerID string, since ti
 	return s.repo.ListUpdatedSince(ctx, ownerID, since)
 }
 
+// Update replaces the type and ciphertext of an owned secret if version matches the stored version.
+// Returns domain.ErrConflict on a stale version or domain.ErrNotfound if the secret is not found for ownerID.
 func (s *Service) Update(ctx context.Context, ownerID, id string, version int64, secretType domain.SecretType, ciphertext []byte) (*domain.SecretRecord, error) {
 	if err := validateOwner(ownerID); err != nil {
 		return nil, err
@@ -95,6 +106,8 @@ func (s *Service) Update(ctx context.Context, ownerID, id string, version int64,
 	return s.repo.Update(ctx, rec)
 }
 
+// Delete deletes an owned secret if expectedVersion matches the stored version.
+// Returns domain.ErrConflict on a stale version or domain.ErrNotfound if the secret is not found for ownerID.
 func (s *Service) Delete(ctx context.Context, ownerID, id string, expectedVersion int64) error {
 	if err := validateOwner(ownerID); err != nil {
 		return err

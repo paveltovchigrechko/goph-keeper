@@ -8,8 +8,10 @@ import (
 	"github.com/paveltovchigrechko/goph-keeper/internal/server/auth"
 )
 
+// DefaultAddr is the default TCP address for the GophKeeper server
 const DefaultAddr = ":8443"
 
+// Config holds runtime configuration for the GophKeeper HTTP/TLS server.
 type Config struct {
 	Addr        string
 	DatabaseDSN string
@@ -19,6 +21,7 @@ type Config struct {
 	TLSKeyFile  string
 }
 
+// LoadConfigFromEnv populates a Config from environment variables with some sensible defaults.
 func LoadConfigFromEnv() (Config, error) {
 	cfg := Config{
 		Addr:        envOrDefault("GOPHKEEPER_ADDR", DefaultAddr),
@@ -45,6 +48,7 @@ func LoadConfigFromEnv() (Config, error) {
 	return cfg, nil
 }
 
+// Validate checks that required configuration fields are present and consistent.
 func (c Config) Validate() error {
 	if c.Addr == "" {
 		return fmt.Errorf("server address is required")

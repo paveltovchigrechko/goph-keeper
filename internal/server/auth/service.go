@@ -25,6 +25,7 @@ type Service struct {
 	bcryptCost int
 }
 
+// NewService constructs an authentication Service using bcrypt.DefaultCost.
 func NewService(users storage.UserRepostirory, tokens *TokenManager) *Service {
 	return &Service{
 		users:      users,
@@ -33,6 +34,8 @@ func NewService(users storage.UserRepostirory, tokens *TokenManager) *Service {
 	}
 }
 
+// Register validates registration inputs, hashes the client-derived authSecret with bcrypt,
+// persists the new user, and returns an issued JWT token.
 func (s *Service) Register(ctx context.Context, login string, authSecret, kdfSalt []byte) (*AuthResult, error) {
 	if err := domain.ValidateLogin(login); err != nil {
 		return nil, err
@@ -72,6 +75,7 @@ func (s *Service) Register(ctx context.Context, login string, authSecret, kdfSal
 	}, nil
 }
 
+// GetSalt returns the per-user KDF salt for the given login so the client can derive its keys.
 func (s *Service) GetSalt(ctx context.Context, login string) ([]byte, error) {
 	if err := domain.ValidateLogin(login); err != nil {
 		return nil, err
@@ -85,6 +89,8 @@ func (s *Service) GetSalt(ctx context.Context, login string) ([]byte, error) {
 	return append([]byte(nil), user.Salt...), nil
 }
 
+// Login verifies the client-derived authSecret against the stored bcrypt hash and returns a JWT token.
+// Returns domain.ErrUnauthorized if the user does not exist or the secret does not match.
 func (s *Service) Login(ctx context.Context, login string, authSecret []byte) (*AuthResult, error) {
 	if err := domain.ValidateLogin(login); err != nil {
 		return nil, err
