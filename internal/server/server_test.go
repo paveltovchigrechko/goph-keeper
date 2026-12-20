@@ -14,6 +14,8 @@ func TestLoadConfigFromEnv(t *testing.T) {
 	t.Setenv("GOPHKEEPER_JWT_SECRET", "0123456789abcdef")
 	t.Setenv("GOPHKEEPER_TOKEN_TTL", "12h")
 	t.Setenv("GOPHKEEPER_ADDR", ":9443")
+	t.Setenv("GOPHKEEPER_TLS_CERT", "cert.pem")
+	t.Setenv("GOPHKEEPER_TLS_KEY", "key.pem")
 
 	cfg, err := LoadConfigFromEnv()
 
@@ -37,6 +39,8 @@ func TestConfigValidate(t *testing.T) {
 		Addr:        ":8443",
 		DatabaseDSN: "postgres://localhost/db",
 		JWTSecret:   "0123456789abcdef",
+		TLSCertFile: "cert.pem",
+		TLSKeyFile:  "key.pem",
 	}
 
 	if err := valid.Validate(); err != nil {
@@ -44,10 +48,12 @@ func TestConfigValidate(t *testing.T) {
 	}
 
 	invalidCases := []Config{
-		{Addr: "", DatabaseDSN: "dsn", JWTSecret: "0123456789abcdef"},
-		{Addr: ":8443", DatabaseDSN: "", JWTSecret: "0123456789abcdef"},
-		{Addr: ":8443", DatabaseDSN: "dsn", JWTSecret: "short"},
+		{Addr: "", DatabaseDSN: "dsn", JWTSecret: "0123456789abcdef", TLSCertFile: "cert.pem", TLSKeyFile: "key.pem"},
+		{Addr: ":8443", DatabaseDSN: "", JWTSecret: "0123456789abcdef", TLSCertFile: "cert.pem", TLSKeyFile: "key.pem"},
+		{Addr: ":8443", DatabaseDSN: "dsn", JWTSecret: "short", TLSCertFile: "cert.pem", TLSKeyFile: "key.pem"},
+		{Addr: ":8443", DatabaseDSN: "dsn", JWTSecret: "0123456789abcdef"},
 		{Addr: ":8443", DatabaseDSN: "dsn", JWTSecret: "0123456789abcdef", TLSCertFile: "cert.pem"},
+		{Addr: ":8443", DatabaseDSN: "dsn", JWTSecret: "0123456789abcdef", TLSKeyFile: "key.pem"},
 	}
 
 	for _, c := range invalidCases {

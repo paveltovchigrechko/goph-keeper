@@ -40,13 +40,16 @@ Configure the server via environment variables:
 
 - `GOPHKEEPER_DATABASE_DSN` (required): PostgreSQL connection string (e.g. `postgres://user:pass@localhost:5432/gophkeeper?sslmode=disable`)
 - `GOPHKEEPER_JWT_SECRET` (required): HMAC signing secret (at least 16 bytes)
+- `GOPHKEEPER_TLS_CERT` (required): Path to TLS certificate PEM file
+- `GOPHKEEPER_TLS_KEY` (required): Path to TLS private key PEM file
 - `GOPHKEEPER_ADDR` (optional, default `:8443`): Listen address
 - `GOPHKEEPER_TOKEN_TTL` (optional, default `24h`): JWT access token lifetime
-- `GOPHKEEPER_TLS_CERT` / `GOPHKEEPER_TLS_KEY` (optional): Paths to TLS certificate and private key PEM files (both must be set to enable TLS)
 
 ```sh
 export GOPHKEEPER_DATABASE_DSN="postgres://user:pass@localhost:5432/gophkeeper?sslmode=disable"
 export GOPHKEEPER_JWT_SECRET="change-me-to-a-long-random-secret"
+export GOPHKEEPER_TLS_CERT="./cert.pem"
+export GOPHKEEPER_TLS_KEY="./key.pem"
 export GOPHKEEPER_ADDR=":8080"
 
 ./bin/gophkeeper-server

@@ -62,8 +62,8 @@ func (c Config) Validate() error {
 		return fmt.Errorf("GOPHKEEPER_JWT_SECRET must be at least 16 bytes")
 	}
 
-	if (c.TLSCertFile == "") != (c.TLSKeyFile == "") {
-		return fmt.Errorf("both GOPHKEEPER_TLS_CERT and GOPHKEEPER_TLS_KEY must be set to enable TLS")
+	if c.TLSCertFile == "" || c.TLSKeyFile == "" {
+		return fmt.Errorf("GOPHKEEPER_TLS_CERT and GOPHKEEPER_TLS_KEY are required")
 	}
 
 	return nil
