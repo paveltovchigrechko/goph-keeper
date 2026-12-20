@@ -307,4 +307,20 @@ func TestSecretCommandsRequireLoginAndValidFlags(t *testing.T) {
 	if err := h.run("list", "--since", "not-a-time"); err == nil {
 		t.Fatalf("expected invalid --since error")
 	}
+
+	bigFile := filepath.Join(t.TempDir(), "too-big.bin")
+	f, err := os.Create(bigFile)
+	if err != nil {
+		t.Fatalf("create big file: %v", err)
+	}
+
+	if err := f.Truncate(MaxBinaryFileBytes + 1); err != nil {
+		_ = f.Close()
+		t.Fatalf("truncate big file: %v", err)
+	}
+	_ = f.Close()
+
+	if err := h.run("add", "binary", "--file", bigFile); err == nil || !strings.Contains(err.Error(), "exceeds maximum size") {
+		t.Fatalf("expected oversized binary file error, got %v", err)
+	}
 }

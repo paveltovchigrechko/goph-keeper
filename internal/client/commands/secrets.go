@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,6 +19,9 @@ import (
 	"github.com/paveltovchigrechko/goph-keeper/internal/domain"
 	"github.com/spf13/cobra"
 )
+
+// MaxBinaryFileBytes is the maximum raw binary file size accepted by CLI (6 MiB).
+const MaxBinaryFileBytes = 6 << 20
 
 func (a *app) authenticatedClient() (*api.Client, config.Config, error) {
 	cfg, err := a.loadConfig()
@@ -148,9 +152,9 @@ func (a *app) newAddBinaryCommand() *cobra.Command {
 			if filePath == "" {
 				return errors.New("--file is required")
 			}
-			data, err := os.ReadFile(filePath)
+			data, err := readBinaryFile(filePath)
 			if err != nil {
-				return fmt.Errorf("read binary file: %w", err)
+				return err
 			}
 			meta, err := parseMetadataFlags(metaFlags)
 			if err != nil {
@@ -434,9 +438,9 @@ func (a *app) newUpdateCommand() *cobra.Command {
 				if filePath == "" {
 					return errors.New("--file is required when updating a binary secret")
 				}
-				data, readErr := os.ReadFile(filePath)
+				data, readErr := readBinaryFile(filePath)
 				if readErr != nil {
-					return fmt.Errorf("read binary file: %w", readErr)
+					return readErr
 				}
 				payload, err = domain.NewBinaryPayload(domain.BinaryData{
 					Filename: filepath.Base(filePath),
@@ -551,4 +555,33 @@ func parseMetadataFlags(entries []string) (map[string]string, error) {
 		meta[strings.TrimSpace(k)] = v
 	}
 	return meta, nil
+}
+
+func readBinaryFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("stat binary file: %v", err)
+	}
+
+	if info.Size() > MaxBinaryFileBytes {
+		return nil, fmt.Errorf("binary file exceeds maximum size of %d bytes", MaxBinaryFileBytes)
+	}
+
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("open binary file: %v", err)
+	}
+
+	defer func() { _ = f.Close() }()
+
+	data, err := io.ReadAll(io.LimitReader(f, MaxBinaryFileBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read binary file: %v", err)
+	}
+
+	if len(data) > MaxBinaryFileBytes {
+		return nil, fmt.Errorf("binary file exceeds maximum size of %d bytes", MaxBinaryFileBytes)
+	}
+
+	return data, nil
 }
