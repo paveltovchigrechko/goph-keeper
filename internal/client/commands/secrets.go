@@ -417,6 +417,13 @@ func (a *app) newUpdateCommand() *cobra.Command {
 			var payload *domain.SecretPayload
 			switch current.Type {
 			case domain.SecretTypeCredentials:
+				if password == "" {
+					pw, readErr := a.opts.Prompter.ReadPassword("Secret password: ")
+					if readErr != nil {
+						return fmt.Errorf("read secret password: %v", readErr)
+					}
+					password = pw
+				}
 				payload, err = domain.NewCredentialsPayload(domain.CredentialsData{
 					Login:    login,
 					Password: password,
@@ -476,7 +483,7 @@ func (a *app) newUpdateCommand() *cobra.Command {
 	}
 	cmd.Flags().Int64Var(&versionFlag, "version", 0, "expected current version (defaults to latest fetched version)")
 	cmd.Flags().StringVar(&login, "login", "", "updated login (for credentials)")
-	cmd.Flags().StringVar(&password, "password", "", "updated password (for credentials)")
+	cmd.Flags().StringVar(&password, "password", "", "updated password (for credentials, prompted if omitted)")
 	cmd.Flags().StringVar(&content, "content", "", "updated content (for text)")
 	cmd.Flags().StringVar(&filePath, "file", "", "updated file path (for binary)")
 	cmd.Flags().StringVar(&number, "number", "", "updated card number (for card)")

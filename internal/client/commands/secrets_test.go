@@ -159,7 +159,8 @@ func TestAddGetListSyncUpdateDeleteAllTypes(t *testing.T) {
 
 	h := seedLoggedInHarness(t, srv.URL,
 		"s3cr3t-pw", testPassword, // add credentials
-		testPassword,      // get credentials
+		"new-s3cr3t-pw", testPassword, // update credentials without --password
+		testPassword,      // get ceredentials
 		testPassword,      // add text
 		testPassword,      // update text
 		testPassword,      // update text stale version
@@ -175,10 +176,15 @@ func TestAddGetListSyncUpdateDeleteAllTypes(t *testing.T) {
 	credID := extractSecretID(t, h.out.String())
 
 	h.out.Reset()
+	if err := h.run("update", credID, "--login", "alice@example.com", "--meta", "site=example.com"); err != nil {
+		t.Fatalf("update credentials failed: %v", err)
+	}
+
+	h.out.Reset()
 	if err := h.run("get", credID); err != nil {
 		t.Fatalf("get credentials failed: %v", err)
 	}
-	for _, want := range []string{"Login: alice@example.com", "Password: s3cr3t-pw", "site: example.com"} {
+	for _, want := range []string{"Login: alice@example.com", "Password: new-s3cr3t-pw", "site: example.com"} {
 		if !strings.Contains(h.out.String(), want) {
 			t.Fatalf("expected %q in get output:\n%s", want, h.out.String())
 		}
