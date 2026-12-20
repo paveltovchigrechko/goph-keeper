@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	defaultTimeout   = 30 + time.Second
+	defaultTimeout   = 30 * time.Second
 	maxResponseBytes = 16 << 20
 )
 
