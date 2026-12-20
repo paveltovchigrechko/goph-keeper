@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 
 	"github.com/paveltovchigrechko/goph-keeper/internal/domain"
@@ -40,6 +41,7 @@ func WriteDomainError(w http.ResponseWriter, err error) {
 	case errors.Is(err, domain.ErrConflict):
 		WriteError(w, http.StatusConflict, "version conflict: record was midified, refresh and retry")
 	default:
+		log.Printf("internal error: %v", err)
 		WriteError(w, http.StatusInternalServerError, "internal server error")
 	}
 }
