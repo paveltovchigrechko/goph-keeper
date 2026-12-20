@@ -138,7 +138,7 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpapi.WriteJSON(w, http.StatusOK, rec)
+	httpapi.WriteJSON(w, http.StatusOK, toResponse(rec))
 }
 
 func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
