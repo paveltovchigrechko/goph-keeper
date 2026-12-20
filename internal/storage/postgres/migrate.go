@@ -20,7 +20,7 @@ func Migrate(ctx context.Context, db DB) error {
 func migrateFS(ctx context.Context, db DB, fsys fs.FS, dir string) error {
 	const createTableSQL = `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
-			version TEXT PRIMARY KEY
+			version TEXT PRIMARY KEY,
 			applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`
 
