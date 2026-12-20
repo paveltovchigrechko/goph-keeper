@@ -22,11 +22,10 @@ var ErrNotFound = errors.New("client config not found")
 
 // Config is the persisted client session.
 type Config struct {
-	ServerURL     string `json:"server_url"`
-	Login         string `json:"login"`
-	UserID        string `json:"iser_id"`
-	Token         string `json:"token"`
-	EncryptionKey []byte `json:"encryption_key,omitempty"`
+	ServerURL string `json:"server_url"`
+	Login     string `json:"login"`
+	UserID    string `json:"iser_id"`
+	Token     string `json:"token"`
 }
 
 // LoggedIn reports whether the config holds an access token.

@@ -16,7 +16,6 @@ import (
 
 	"github.com/paveltovchigrechko/goph-keeper/internal/client/api"
 	"github.com/paveltovchigrechko/goph-keeper/internal/client/config"
-	"github.com/paveltovchigrechko/goph-keeper/internal/crypto"
 	"github.com/paveltovchigrechko/goph-keeper/internal/domain"
 )
 
@@ -36,6 +35,9 @@ func newMemSecretServer(t *testing.T) *httptest.Server {
 }
 
 func (m *memSecretServer) handle(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/salt" {
+		writeJSON(w, http.StatusOK, map[string][]byte{"kdf_salt": []byte(testSalt)})
+	}
 	if r.Header.Get("Authorization") != "Bearer valid-token" {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
@@ -130,11 +132,10 @@ func seedLoggedInHarness(t *testing.T, serverURL string, passwords ...string) *h
 	t.Helper()
 	h := newHarness(t, nil, passwords)
 	err := config.NewStore(h.configPath).Save(config.Config{
-		ServerURL:     serverURL,
-		Login:         "alice",
-		UserID:        "user-1",
-		Token:         "valid-token",
-		EncryptionKey: bytes.Repeat([]byte{0x42}, crypto.KeyLength),
+		ServerURL: serverURL,
+		Login:     "alice",
+		UserID:    "user-1",
+		Token:     "valid-token",
 	})
 	if err != nil {
 		t.Fatalf("seed session: %v", err)
@@ -156,8 +157,18 @@ func extractSecretID(t *testing.T, output string) string {
 func TestAddGetListSyncUpdateDeleteAllTypes(t *testing.T) {
 	srv := newMemSecretServer(t)
 
-	// 1. Add credentials (prompting for password) + get.
-	h := seedLoggedInHarness(t, srv.URL, "s3cr3t-pw")
+	h := seedLoggedInHarness(t, srv.URL,
+		"s3cr3t-pw", testPassword, // add credentials
+		testPassword,      // get credentials
+		testPassword,      // add text
+		testPassword,      // update text
+		testPassword,      // update text stale version
+		testPassword,      // add binary
+		testPassword,      // get binary
+		testPassword,      // add card
+		testPassword,      // get card
+		"wrong-master-pw", // get card with wrong master password
+	)
 	if err := h.run("add", "credentials", "--login", "alice@example.com", "--meta", "site=example.com"); err != nil {
 		t.Fatalf("add credentials failed: %v", err)
 	}
@@ -229,6 +240,9 @@ func TestAddGetListSyncUpdateDeleteAllTypes(t *testing.T) {
 	if !strings.Contains(h.out.String(), "Holder: ALICE") || !strings.Contains(h.out.String(), "bank: Acme") {
 		t.Fatalf("unexpected card output:\n%s", h.out.String())
 	}
+	if err := h.run("get", cardID); err == nil || !strings.Contains(err.Error(), "decrypt secret") {
+		t.Fatalf("expected decrypt failure with wrong master password, got %v", err)
+	}
 
 	// 5. List and sync alias.
 	h.out.Reset()
@@ -269,12 +283,12 @@ func TestSecretCommandsRequireLoginAndValidFlags(t *testing.T) {
 		t.Fatalf("expected not logged in error, got %v", err)
 	}
 
-	// Logged in without cached encryption key.
+	// Logged in without login name in config cannot fetch salt.
 	srv := newMemSecretServer(t)
 	h = newHarness(t, nil, nil)
 	_ = config.NewStore(h.configPath).Save(config.Config{ServerURL: srv.URL, Token: "valid-token"})
-	if err := h.run("add", "text", "--content", "hi"); err == nil || !strings.Contains(err.Error(), "encryption key is missing") {
-		t.Fatalf("expected missing encryption key error, got %v", err)
+	if err := h.run("add", "text", "--content", "hi"); err == nil || !strings.Contains(err.Error(), "missing login") {
+		t.Fatalf("expected missing login error, got %v", err)
 	}
 
 	// Invalid --meta format.

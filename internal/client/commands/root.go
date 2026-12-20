@@ -117,13 +117,12 @@ func (a *app) serverURL(cfg config.Config) string {
 }
 
 // saveSession persists the session returned by the server.
-func (a *app) saveSession(serverURL string, res *api.AuthResult, encKey []byte) error {
+func (a *app) saveSession(serverURL string, res *api.AuthResult) error {
 	err := config.NewStore(a.configPath).Save(config.Config{
-		ServerURL:     serverURL,
-		Login:         res.Login,
-		UserID:        res.UserID,
-		Token:         res.Token,
-		EncryptionKey: append([]byte(nil), encKey...),
+		ServerURL: serverURL,
+		Login:     res.Login,
+		UserID:    res.UserID,
+		Token:     res.Token,
 	})
 	if err != nil {
 		return fmt.Errorf("save session: %w", err)

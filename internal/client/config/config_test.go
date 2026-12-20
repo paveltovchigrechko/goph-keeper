@@ -21,11 +21,10 @@ func TestSaveLoadRoundTripCreateDirectory(t *testing.T) {
 	store := NewStore(path)
 
 	want := Config{
-		ServerURL:     "https://example.com:8443",
-		Login:         "alice",
-		UserID:        "user-1",
-		Token:         "jwt-token",
-		EncryptionKey: []byte("0123456789abcdef0123456789abcdef"),
+		ServerURL: "https://example.com:8443",
+		Login:     "alice",
+		UserID:    "user-1",
+		Token:     "jwt-token",
 	}
 
 	if err := store.Save(want); err != nil {
@@ -37,8 +36,7 @@ func TestSaveLoadRoundTripCreateDirectory(t *testing.T) {
 		t.Fatalf("Load failed: %v", err)
 	}
 
-	if got.ServerURL != want.ServerURL || got.Login != want.Login || got.UserID != want.UserID || got.Token != want.Token ||
-		string(got.EncryptionKey) != string(want.EncryptionKey) {
+	if got != want {
 		t.Fatalf("round trip mismatch: got %+v, want %+v", got, want)
 	}
 

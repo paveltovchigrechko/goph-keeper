@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,7 +19,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (a *app) authenticatedClient(requireKey bool) (*api.Client, config.Config, error) {
+func (a *app) authenticatedClient() (*api.Client, config.Config, error) {
 	cfg, err := a.loadConfig()
 	if err != nil {
 		return nil, config.Config{}, err
@@ -28,10 +29,6 @@ func (a *app) authenticatedClient(requireKey bool) (*api.Client, config.Config, 
 		return nil, config.Config{}, errors.New("not logged in: run 'gophkeeper login' or 'gophkeeper register' first")
 	}
 
-	if requireKey && len(cfg.EncryptionKey) != crypto.KeyLength {
-		return nil, config.Config{}, errors.New("cached encryption key is missing: run 'gophkeeper login' again")
-	}
-
 	client, err := api.New(a.serverURL(cfg), a.opts.HTTPClient)
 	if err != nil {
 		return nil, config.Config{}, err
@@ -39,6 +36,29 @@ func (a *app) authenticatedClient(requireKey bool) (*api.Client, config.Config, 
 
 	client.SetToken(cfg.Token)
 	return client, cfg, nil
+}
+
+func (a *app) deriveEncryptionKey(ctx context.Context, client *api.Client, login string) (*crypto.DerivedKeys, error) {
+	if login == "" {
+		return nil, errors.New("saved session is missing login: run 'gophkeeper login' again")
+	}
+
+	password, err := a.readMasterPassword("Master password: ")
+	if err != nil {
+		return nil, err
+	}
+
+	salt, err := client.Salt(ctx, login)
+	if err != nil {
+		return nil, fmt.Errorf("fetch key salt: %w", err)
+	}
+
+	keys, err := crypto.DeriveKeys(password, salt)
+	if err != nil {
+		return nil, fmt.Errorf("derive encryption key: %w", err)
+	}
+
+	return keys, nil
 }
 
 func (a *app) newAddCommand() *cobra.Command {
@@ -185,19 +205,26 @@ func (a *app) newAddCardCommand() *cobra.Command {
 }
 
 func (a *app) uploadNewPayload(cmd *cobra.Command, payload *domain.SecretPayload) error {
-	client, cfg, err := a.authenticatedClient(true)
+	client, cfg, err := a.authenticatedClient()
 	if err != nil {
 		return err
 	}
+
+	ctx := contextOf(cmd)
+	keys, err := a.deriveEncryptionKey(ctx, client, cfg.Login)
+	if err != nil {
+		return err
+	}
+
 	plaintext, err := payload.Marshal()
 	if err != nil {
 		return err
 	}
-	ciphertext, err := crypto.Encrypt(cfg.EncryptionKey, plaintext)
+	ciphertext, err := crypto.Encrypt(keys.EncryptionKey, plaintext)
 	if err != nil {
 		return fmt.Errorf("encrypt secret: %w", err)
 	}
-	created, err := client.CreateSecret(contextOf(cmd), payload.Type, ciphertext)
+	created, err := client.CreateSecret(ctx, payload.Type, ciphertext)
 	if err != nil {
 		return fmt.Errorf("create secret: %w", err)
 	}
@@ -214,7 +241,7 @@ func (a *app) newListCommand() *cobra.Command {
 		Short:   "List and synchronize secrets from the server",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, _, err := a.authenticatedClient(false)
+			client, _, err := a.authenticatedClient()
 			if err != nil {
 				return err
 			}
@@ -271,11 +298,13 @@ func (a *app) newGetCommand() *cobra.Command {
 		Short: "Fetch and decrypt a secret by ID",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, cfg, err := a.authenticatedClient(true)
+			client, cfg, err := a.authenticatedClient()
 			if err != nil {
 				return err
 			}
-			rec, err := client.GetSecret(contextOf(cmd), args[0])
+
+			ctx := contextOf(cmd)
+			rec, err := client.GetSecret(ctx, args[0])
 			if err != nil {
 				if api.IsStatus(err, http.StatusNotFound) {
 					return fmt.Errorf("secret %q not found", args[0])
@@ -283,7 +312,11 @@ func (a *app) newGetCommand() *cobra.Command {
 				return fmt.Errorf("get secret: %w", err)
 			}
 
-			plaintext, err := crypto.Decrypt(cfg.EncryptionKey, rec.Ciphertext)
+			keys, err := a.deriveEncryptionKey(ctx, client, cfg.Login)
+			if err != nil {
+				return err
+			}
+			plaintext, err := crypto.Decrypt(keys.EncryptionKey, rec.Ciphertext)
 			if err != nil {
 				return fmt.Errorf("decrypt secret: %w", err)
 			}
@@ -356,7 +389,7 @@ func (a *app) newUpdateCommand() *cobra.Command {
 		Short: "Encrypt and update an existing secret with optimistic version checking",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, cfg, err := a.authenticatedClient(true)
+			client, cfg, err := a.authenticatedClient()
 			if err != nil {
 				return err
 			}
@@ -420,7 +453,12 @@ func (a *app) newUpdateCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ciphertext, err := crypto.Encrypt(cfg.EncryptionKey, plaintext)
+
+			keys, err := a.deriveEncryptionKey(ctx, client, cfg.Login)
+			if err != nil {
+				return err
+			}
+			ciphertext, err := crypto.Encrypt(keys.EncryptionKey, plaintext)
 			if err != nil {
 				return fmt.Errorf("encrypt secret: %w", err)
 			}
@@ -457,7 +495,7 @@ func (a *app) newDeleteCommand() *cobra.Command {
 		Short: "Delete a secret on the server",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, _, err := a.authenticatedClient(false)
+			client, _, err := a.authenticatedClient()
 			if err != nil {
 				return err
 			}
