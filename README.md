@@ -8,9 +8,9 @@ GophKeeper is a client-server password manager written in Go for storing logins,
 - **Supported secret types** (each with arbitrary `key=value` text metadata):
   - `credentials`: Login/password pairs
   - `text`: Arbitrary plain-text data
-  - `binary`: Arbitrary binary files
+  - `binary`: Arbitrary binary files (up to 6 MiB)
   - `card`: Bank card details (number, holder, expiry, CVV)
-- **Multi-client synchronization**: Versioned records with optimistic concurrency (`409 Conflict` on stale updates/deletes) and incremental sync (`--since <RFC3339>`) including deletion tombstones.
+- **Multi-client synchronization & offline cache**: Versioned records with optimistic concurrency (`409 Conflict` on stale updates/deletes), incremental sync (`--since <RFC3339>`) including deletion marks, and an encryptied local ciphertext cache (`~/.gophkeeper/cache.json`) enabling offline `list` and `get` access.
 - **PostgreSQL storage**: Persistent storage via `pgx/v5` with embedded SQL migrations applied automatically on server startup.
 - **Cross-platform CLI**: Builds for Linux, macOS (`amd64`/`arm64`), and Windows (`amd64`), with build-time version and build date injection.
 
@@ -98,9 +98,11 @@ gophkeeper add card --number "4111 1111 1111 1111" --holder "ALICE SMITH" --expi
 # List active secrets (alias: sync)
 gophkeeper list
 gophkeeper sync --since 2026-01-01T00:00:00Z
+gophkeeper list --offline
 
 # Fetch and decrypt a secret
 gophkeeper get <id>
+gophkeeper get <id> --offline
 gophkeeper get <id> --out ./restored.bin
 
 # Update a secret (optimistic version check)
@@ -137,6 +139,7 @@ internal/
     httpapi/              Shared JSON encoding/decoding and error mapping
   client/
     api/                  HTTPS JSON API client
+    cache/                Encrypted local ciphertext cache for offline access
     commands/             Cobra CLI commands
     config/               Atomic 0600 session file store
     prompt/               Terminal input with hidden password prompts
