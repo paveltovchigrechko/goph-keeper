@@ -81,7 +81,7 @@ func (a *app) runRegister(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("register: %w", err)
 	}
 
-	if err := a.saveSession(serverURL, res); err != nil {
+	if err := a.saveSession(serverURL, res, salt); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(a.opts.Out, "Registered and logged in as %s\n", res.Login)
@@ -133,7 +133,7 @@ func (a *app) runLogin(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("login: %w", err)
 	}
 
-	if err := a.saveSession(serverURL, res); err != nil {
+	if err := a.saveSession(serverURL, res, salt); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(a.opts.Out, "Logged in as %s\n", res.Login)

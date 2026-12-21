@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/paveltovchigrechko/goph-keeper/internal/client/api"
+	"github.com/paveltovchigrechko/goph-keeper/internal/client/cache"
 	"github.com/paveltovchigrechko/goph-keeper/internal/client/config"
 	"github.com/paveltovchigrechko/goph-keeper/internal/crypto"
 	"github.com/paveltovchigrechko/goph-keeper/internal/domain"
@@ -42,8 +43,8 @@ func (a *app) authenticatedClient() (*api.Client, config.Config, error) {
 	return client, cfg, nil
 }
 
-func (a *app) deriveEncryptionKey(ctx context.Context, client *api.Client, login string) (*crypto.DerivedKeys, error) {
-	if login == "" {
+func (a *app) deriveEncryptionKey(ctx context.Context, client *api.Client, cfg config.Config) (*crypto.DerivedKeys, error) {
+	if cfg.Login == "" {
 		return nil, errors.New("saved session is missing login: run 'gophkeeper login' again")
 	}
 
@@ -52,9 +53,15 @@ func (a *app) deriveEncryptionKey(ctx context.Context, client *api.Client, login
 		return nil, err
 	}
 
-	salt, err := client.Salt(ctx, login)
-	if err != nil {
-		return nil, fmt.Errorf("fetch key salt: %w", err)
+	salt := cfg.KDFSalt
+	if len(salt) < crypto.SaltLength {
+		if client == nil {
+			return nil, errors.New("saved session is missing KDF salt for offline decryption: run 'gophkeeper login' online first")
+		}
+		salt, err = client.Salt(ctx, cfg.Login)
+		if err != nil {
+			return nil, fmt.Errorf("fetch key salt: %w", err)
+		}
 	}
 
 	keys, err := crypto.DeriveKeys(password, salt)
@@ -63,6 +70,25 @@ func (a *app) deriveEncryptionKey(ctx context.Context, client *api.Client, login
 	}
 
 	return keys, nil
+}
+
+func (a *app) loadUserCache(userID string) (*cache.Store, cache.Data, error) {
+	store := cache.NewStore(cache.DefaultPathForConfig(a.configPath))
+	data, err := store.Load()
+	if err != nil {
+		return nil, cache.Data{}, err
+	}
+	if data.UserID != "" && userID != "" && data.UserID != userID {
+		data = cache.Data{UserID: userID, Secrets: make(map[string]api.Secret)}
+	} else if data.UserID == "" {
+		data.UserID = userID
+	}
+	return store, data, nil
+}
+
+func isAPIError(err error) bool {
+	var apiErr *api.APIError
+	return errors.As(err, &apiErr)
 }
 
 func (a *app) newAddCommand() *cobra.Command {
@@ -215,7 +241,7 @@ func (a *app) uploadNewPayload(cmd *cobra.Command, payload *domain.SecretPayload
 	}
 
 	ctx := contextOf(cmd)
-	keys, err := a.deriveEncryptionKey(ctx, client, cfg.Login)
+	keys, err := a.deriveEncryptionKey(ctx, client, cfg)
 	if err != nil {
 		return err
 	}
@@ -232,12 +258,17 @@ func (a *app) uploadNewPayload(cmd *cobra.Command, payload *domain.SecretPayload
 	if err != nil {
 		return fmt.Errorf("create secret: %w", err)
 	}
+	if store, data, cacheErr := a.loadUserCache(cfg.UserID); cacheErr != nil {
+		data.Put(*created)
+		_ = store.Save(data)
+	}
 	_, err = fmt.Fprintf(a.opts.Out, "Stored %s secret %s (version %d)\n", created.Type, created.ID, created.Version)
 	return err
 }
 
 func (a *app) newListCommand() *cobra.Command {
 	var sinceFlag string
+	var offlineFlag bool
 
 	cmd := &cobra.Command{
 		Use:     "list",
@@ -245,7 +276,7 @@ func (a *app) newListCommand() *cobra.Command {
 		Short:   "List and synchronize secrets from the server",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, _, err := a.authenticatedClient()
+			client, cfg, err := a.authenticatedClient()
 			if err != nil {
 				return err
 			}
@@ -259,10 +290,45 @@ func (a *app) newListCommand() *cobra.Command {
 				since = &parsed
 			}
 
-			secrets, err := client.ListSecrets(contextOf(cmd), since)
-			if err != nil {
-				return fmt.Errorf("list secrets: %w", err)
+			store, cached, cacheErr := a.loadUserCache(cfg.UserID)
+
+			var secrets []api.Secret
+			if offlineFlag {
+				if cacheErr != nil {
+					return err
+				}
+				secrets = cached.List()
+			} else if since != nil {
+				secrets, err = client.ListSecrets(contextOf(cmd), since)
+				if err != nil {
+					return fmt.Errorf("list secrets: %w", err)
+				}
+			} else {
+				var querySince *time.Time
+				if cacheErr == nil && !cached.LastSyncedAt.IsZero() {
+					t := cached.LastSyncedAt
+					querySince = &t
+				}
+
+				fetched, fetchErr := client.ListSecrets(contextOf(cmd), querySince)
+				if fetchErr != nil {
+					if isAPIError(fetchErr) || cacheErr != nil || len(cached.Secrets) == 0 {
+						return fmt.Errorf("list secrets: %w", err)
+					}
+
+					_, _ = fmt.Fprintln(a.opts.Out, "(offline: showing cached secrets)")
+					secrets = cached.List()
+				} else {
+					if cacheErr == nil {
+						cached.Apply(fetched)
+						_ = store.Save(cached)
+						secrets = cached.List()
+					} else {
+						secrets = fetched
+					}
+				}
 			}
+
 			if len(secrets) == 0 {
 				_, err = fmt.Fprintln(a.opts.Out, "No secrets found.")
 				return err
@@ -291,11 +357,13 @@ func (a *app) newListCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&sinceFlag, "since", "", "fetch changes updated after this RFC3339 timestamp (includes deletions)")
+	cmd.Flags().BoolVar(&offlineFlag, "offline", false, "read directly from the local encrypted cache without connecting the server")
 	return cmd
 }
 
 func (a *app) newGetCommand() *cobra.Command {
 	var outPath string
+	var offlineFlag bool
 
 	cmd := &cobra.Command{
 		Use:   "get <id>",
@@ -308,15 +376,50 @@ func (a *app) newGetCommand() *cobra.Command {
 			}
 
 			ctx := contextOf(cmd)
-			rec, err := client.GetSecret(ctx, args[0])
-			if err != nil {
-				if api.IsStatus(err, http.StatusNotFound) {
-					return fmt.Errorf("secret %q not found", args[0])
+			id := args[0]
+
+			store, cached, cacheErr := a.loadUserCache(cfg.UserID)
+
+			var rec *api.Secret
+			if offlineFlag {
+				if cacheErr != nil {
+					return cacheErr
 				}
-				return fmt.Errorf("get secret: %w", err)
+				found, ok := cached.Secrets[id]
+				if !ok {
+					return fmt.Errorf("secret %q not found in local cache", id)
+				}
+				rec = &found
+			} else {
+				fetched, fetchErr := client.GetSecret(ctx, id)
+				if fetchErr != nil {
+					if api.IsStatus(fetchErr, http.StatusNotFound) {
+						return fmt.Errorf("secret %q not found", id)
+					}
+					if !isAPIError(fetchErr) && cacheErr == nil {
+						if found, ok := cached.Secrets[id]; ok {
+							_, _ = fmt.Fprintln(a.opts.Out, "(offline: reading from local cache)")
+							rec = &found
+						}
+					}
+					if rec == nil {
+						return fmt.Errorf("get secret %w", fetchErr)
+					}
+				} else {
+					rec = fetched
+					if cacheErr == nil {
+						cached.Put(*rec)
+						_ = store.Save(cached)
+					}
+				}
 			}
 
-			keys, err := a.deriveEncryptionKey(ctx, client, cfg.Login)
+			var saltClient *api.Client
+			if !offlineFlag {
+				saltClient = client
+			}
+
+			keys, err := a.deriveEncryptionKey(ctx, saltClient, cfg)
 			if err != nil {
 				return err
 			}
@@ -333,6 +436,7 @@ func (a *app) newGetCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&outPath, "out", "", "write decrypted binary secret to this file path")
+	cmd.Flags().BoolVar(&offlineFlag, "offline", false, "read directly from the local encrypted cache without contacting the server")
 	return cmd
 }
 
@@ -465,7 +569,7 @@ func (a *app) newUpdateCommand() *cobra.Command {
 				return err
 			}
 
-			keys, err := a.deriveEncryptionKey(ctx, client, cfg.Login)
+			keys, err := a.deriveEncryptionKey(ctx, client, cfg)
 			if err != nil {
 				return err
 			}
@@ -480,6 +584,10 @@ func (a *app) newUpdateCommand() *cobra.Command {
 					return errors.New("version conflict: secret was modified on another client; run 'gophkeeper sync' and retry")
 				}
 				return fmt.Errorf("update secret: %w", err)
+			}
+			if store, data, cacheErr := a.loadUserCache(cfg.UserID); cacheErr != nil {
+				data.Put(*updated)
+				_ = store.Save(data)
 			}
 			_, err = fmt.Fprintf(a.opts.Out, "Updated %s secret %s (version %d)\n", updated.Type, updated.ID, updated.Version)
 			return err
@@ -506,7 +614,7 @@ func (a *app) newDeleteCommand() *cobra.Command {
 		Short: "Delete a secret on the server",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, _, err := a.authenticatedClient()
+			client, cfg, err := a.authenticatedClient()
 			if err != nil {
 				return err
 			}
@@ -533,6 +641,10 @@ func (a *app) newDeleteCommand() *cobra.Command {
 					return fmt.Errorf("secret %q not found", id)
 				}
 				return fmt.Errorf("delete secret: %w", err)
+			}
+			if store, data, cacheErr := a.loadUserCache(cfg.UserID); cacheErr != nil {
+				data.Remove(id)
+				_ = store.Save(data)
 			}
 			_, err = fmt.Fprintf(a.opts.Out, "Deleted secret %s\n", id)
 			return err

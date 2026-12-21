@@ -26,6 +26,7 @@ type Config struct {
 	Login     string `json:"login"`
 	UserID    string `json:"iser_id"`
 	Token     string `json:"token"`
+	KDFSalt   []byte `json:"kdf_salt,omitempty"`
 }
 
 // LoggedIn reports whether the config holds an access token.

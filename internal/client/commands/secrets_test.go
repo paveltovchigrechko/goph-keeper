@@ -136,6 +136,7 @@ func seedLoggedInHarness(t *testing.T, serverURL string, passwords ...string) *h
 		Login:     "alice",
 		UserID:    "user-1",
 		Token:     "valid-token",
+		KDFSalt:   []byte(testSalt),
 	})
 	if err != nil {
 		t.Fatalf("seed session: %v", err)
@@ -322,5 +323,60 @@ func TestSecretCommandsRequireLoginAndValidFlags(t *testing.T) {
 
 	if err := h.run("add", "binary", "--file", bigFile); err == nil || !strings.Contains(err.Error(), "exceeds maximum size") {
 		t.Fatalf("expected oversized binary file error, got %v", err)
+	}
+}
+
+func TestOfflineCacheFallbackAndFlag(t *testing.T) {
+	srv := newMemSecretServer(t)
+	h := seedLoggedInHarness(t, srv.URL,
+		testPassword, // add text
+		testPassword, // get while server is down (fallback)
+		testPassword, // get --offline
+	)
+
+	if err := h.run("add", "text", "--content", "offline secret", "--meta", "env=local"); err != nil {
+		t.Fatalf("add text failed: %v", err)
+	}
+	id := extractSecretID(t, h.out.String())
+
+	// Sync while online, then shut down the server to simulate going offline.
+	if err := h.run("sync"); err != nil {
+		t.Fatalf("sync failed: %v", err)
+	}
+	srv.Close()
+
+	// Automatic fallback on list when server is unreachable.
+	h.out.Reset()
+	if err := h.run("list"); err != nil {
+		t.Fatalf("offline fallback list failed: %v", err)
+	}
+	if !strings.Contains(h.out.String(), "offline") || !strings.Contains(h.out.String(), id) {
+		t.Fatalf("expected cached secret in offline list output:\n%s", h.out.String())
+	}
+
+	// Automatic fallback on get when server is unreachable.
+	h.out.Reset()
+	if err := h.run("get", id); err != nil {
+		t.Fatalf("offline fallback get failed: %v", err)
+	}
+	if !strings.Contains(h.out.String(), "Content: offline secret") {
+		t.Fatalf("expected decrypted content from cache:\n%s", h.out.String())
+	}
+
+	// Explicit --offline flag on list and get.
+	h.out.Reset()
+	if err := h.run("list", "--offline"); err != nil {
+		t.Fatalf("list --offline failed: %v", err)
+	}
+	if !strings.Contains(h.out.String(), id) {
+		t.Fatalf("expected %s in list --offline output:\n%s", id, h.out.String())
+	}
+
+	h.out.Reset()
+	if err := h.run("get", "--offline", id); err != nil {
+		t.Fatalf("get --offline failed: %v", err)
+	}
+	if !strings.Contains(h.out.String(), "Content: offline secret") {
+		t.Fatalf("expected decrypted content in get --offline:\n%s", h.out.String())
 	}
 }

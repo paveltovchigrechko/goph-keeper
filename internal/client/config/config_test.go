@@ -25,6 +25,7 @@ func TestSaveLoadRoundTripCreateDirectory(t *testing.T) {
 		Login:     "alice",
 		UserID:    "user-1",
 		Token:     "jwt-token",
+		KDFSalt:   []byte("0123456789abcdef"),
 	}
 
 	if err := store.Save(want); err != nil {
@@ -36,7 +37,8 @@ func TestSaveLoadRoundTripCreateDirectory(t *testing.T) {
 		t.Fatalf("Load failed: %v", err)
 	}
 
-	if got != want {
+	if got.ServerURL != want.ServerURL || got.Login != want.Login || got.UserID != want.UserID || got.Token != want.Token ||
+		string(got.KDFSalt) != string(want.KDFSalt) {
 		t.Fatalf("round trip mismatch: got %+v, want %+v", got, want)
 	}
 
