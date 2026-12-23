@@ -295,7 +295,7 @@ func (a *app) newListCommand() *cobra.Command {
 			var secrets []api.Secret
 			if offlineFlag {
 				if cacheErr != nil {
-					return err
+					return cacheErr
 				}
 				secrets = cached.List()
 			} else if since != nil {
@@ -313,7 +313,7 @@ func (a *app) newListCommand() *cobra.Command {
 				fetched, fetchErr := client.ListSecrets(contextOf(cmd), querySince)
 				if fetchErr != nil {
 					if isAPIError(fetchErr) || cacheErr != nil || len(cached.Secrets) == 0 {
-						return fmt.Errorf("list secrets: %w", err)
+						return fmt.Errorf("list secrets: %w", fetchErr)
 					}
 
 					_, _ = fmt.Fprintln(a.opts.Out, "(offline: showing cached secrets)")
