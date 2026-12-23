@@ -672,7 +672,7 @@ func parseMetadataFlags(entries []string) (map[string]string, error) {
 func readBinaryFile(path string) ([]byte, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, fmt.Errorf("stat binary file: %v", err)
+		return nil, fmt.Errorf("stat binary file: %w", err)
 	}
 
 	if info.Size() > MaxBinaryFileBytes {
