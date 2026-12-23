@@ -24,7 +24,7 @@ var ErrNotFound = errors.New("client config not found")
 type Config struct {
 	ServerURL string `json:"server_url"`
 	Login     string `json:"login"`
-	UserID    string `json:"iser_id"`
+	UserID    string `json:"user_id"`
 	Token     string `json:"token"`
 	KDFSalt   []byte `json:"kdf_salt,omitempty"`
 }
