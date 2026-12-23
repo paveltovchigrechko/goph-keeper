@@ -51,23 +51,25 @@ func (d *Data) ReplaceAll(records []api.Secret) {
 	d.SnapshotComplete = true
 }
 
+// Merge applies a batch of record to d.Secrets without advancing d.LastSyncedAt.
+func (d *Data) Merge(records []api.Secret) {
+	for _, rec := range records {
+		if rec.Deleted {
+			d.Remove(rec.ID)
+			continue
+		}
+		d.Put(rec)
+	}
+}
+
 // Apply merges a batch of server records into d, removing deleted marks
 // and advancing LastSyncedAt to the newest UpdatedAt timestamp.
 func (d *Data) Apply(records []api.Secret) {
-	if d.Secrets == nil {
-		d.Secrets = make(map[string]api.Secret)
-	}
-
+	d.Merge(records)
 	for _, rec := range records {
 		if rec.UpdatedAt.After(d.LastSyncedAt) {
 			d.LastSyncedAt = rec.UpdatedAt
 		}
-
-		if rec.Deleted {
-			delete(d.Secrets, rec.ID)
-			continue
-		}
-		d.Secrets[rec.ID] = rec
 	}
 }
 

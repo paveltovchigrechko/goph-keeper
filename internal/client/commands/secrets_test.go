@@ -402,6 +402,24 @@ func TestListIsCompleteAfterSingleRecordCaching(t *testing.T) {
 
 	// Incremental sync applies the same deletion through its tombstone.
 	assertListed(adder, []string{oldID, addedID, remoteID, localID}, []string{newID})
+
+	// Explicit sync -- since updates the local cache including deleted records for offline reads.
+	if err := other.run("delete", remoteID); err != nil {
+		t.Fatalf("delete remoteID failed: %v", err)
+	}
+
+	if err := adder.run("sync", "--since", "2020-01-01T00:00:00Z"); err != nil {
+		t.Fatalf("sync --since failed: %v", err)
+	}
+
+	adder.out.Reset()
+	if err := adder.run("list", "--offline"); err != nil {
+		t.Fatalf("list --offline after sync --since failed: %v", err)
+	}
+
+	if strings.Contains(adder.out.String(), remoteID) {
+		t.Fatalf("expected deleted %s to be removed from local cache after sync --since:\n%s", remoteID, adder.out.String())
+	}
 }
 
 func TestOfflineCacheFallbackAndFlag(t *testing.T) {

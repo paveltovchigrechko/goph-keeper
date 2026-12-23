@@ -303,6 +303,14 @@ func (a *app) newListCommand() *cobra.Command {
 				if err != nil {
 					return fmt.Errorf("list secrets: %w", err)
 				}
+				if cacheErr == nil {
+					if cached.SnapshotComplete && !since.After(cached.LastSyncedAt) {
+						cached.Apply(secrets)
+					} else {
+						cached.Merge(secrets)
+					}
+					_ = store.Save(cached)
+				}
 			} else {
 				var querySince *time.Time
 				if cacheErr == nil {
