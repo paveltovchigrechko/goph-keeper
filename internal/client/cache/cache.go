@@ -26,6 +26,29 @@ type Data struct {
 	// LastSyncedAt is used to sync the local secrets with ones stored on the server.
 	LastSyncedAt time.Time             `json:"last_synced_at,omitempty"`
 	Secrets      map[string]api.Secret `json:"secrets"`
+	// SnapshotComplete reports whether Secrets were built from a full server listing.
+	// It is flase in older cache files.
+	SnapshotComplete bool `json:"snapshot_complete"`
+}
+
+// SyncSince returns the boundary for an incremental sync or nil when a full
+// doanload is required because the cache doesn't hold a complete snapshot.
+func (d *Data) SyncSince() *time.Time {
+	if !d.SnapshotComplete || d.LastSyncedAt.IsZero() {
+		return nil
+	}
+
+	since := d.LastSyncedAt
+	return &since
+}
+
+// ReplaceAll replaces all cache records with a full server listing.
+// Replacing drops secrets deleted on other clients.
+func (d *Data) ReplaceAll(records []api.Secret) {
+	d.Secrets = make(map[string]api.Secret, len(records))
+	d.LastSyncedAt = time.Time{}
+	d.Apply(records)
+	d.SnapshotComplete = true
 }
 
 // Apply merges a batch of server records into d, removing deleted marks
@@ -55,10 +78,6 @@ func (d *Data) Put(rec api.Secret) {
 	}
 
 	d.Secrets[rec.ID] = rec
-
-	if rec.UpdatedAt.After(d.LastSyncedAt) {
-		d.LastSyncedAt = rec.UpdatedAt
-	}
 }
 
 // Remove deletes a secret by ID from d.

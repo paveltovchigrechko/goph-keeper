@@ -305,9 +305,8 @@ func (a *app) newListCommand() *cobra.Command {
 				}
 			} else {
 				var querySince *time.Time
-				if cacheErr == nil && !cached.LastSyncedAt.IsZero() {
-					t := cached.LastSyncedAt
-					querySince = &t
+				if cacheErr == nil {
+					querySince = cached.SyncSince()
 				}
 
 				fetched, fetchErr := client.ListSecrets(contextOf(cmd), querySince)
@@ -320,7 +319,11 @@ func (a *app) newListCommand() *cobra.Command {
 					secrets = cached.List()
 				} else {
 					if cacheErr == nil {
-						cached.Apply(fetched)
+						if querySince == nil {
+							cached.ReplaceAll(fetched)
+						} else {
+							cached.Apply(fetched)
+						}
 						_ = store.Save(cached)
 						secrets = cached.List()
 					} else {

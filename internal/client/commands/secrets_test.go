@@ -70,9 +70,23 @@ func (m *memSecretServer) handle(w http.ResponseWriter, r *http.Request) {
 
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/secrets":
 		sinceRaw := r.URL.Query().Get("since")
+		var since time.Time
+
+		if sinceRaw != "" {
+			parsed, err := time.Parse(time.RFC3339Nano, sinceRaw)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad since"})
+				return
+			}
+
+			since = parsed
+		}
 		var out []api.Secret
 		for _, rec := range m.secrets {
 			if sinceRaw == "" && rec.Deleted {
+				continue
+			}
+			if sinceRaw != "" && !rec.UpdatedAt.After(since) {
 				continue
 			}
 			out = append(out, rec)
@@ -324,6 +338,70 @@ func TestSecretCommandsRequireLoginAndValidFlags(t *testing.T) {
 	if err := h.run("add", "binary", "--file", bigFile); err == nil || !strings.Contains(err.Error(), "exceeds maximum size") {
 		t.Fatalf("expected oversized binary file error, got %v", err)
 	}
+}
+
+func TestListIsCompleteAfterSingleRecordCaching(t *testing.T) {
+	srv := newMemSecretServer(t)
+	other := seedLoggedInHarness(t, srv.URL, testPassword, testPassword, testPassword)
+
+	add := func(h *harness, content string) string {
+		t.Helper()
+		h.out.Reset()
+		if err := h.run("add", "text", "--content", content); err != nil {
+			t.Fatalf("add %q failed: %v", content, err)
+		}
+		return extractSecretID(t, h.out.String())
+	}
+	assertListed := func(h *harness, present, absent []string) {
+		t.Helper()
+		h.out.Reset()
+		if err := h.run("list"); err != nil {
+			t.Fatalf("list failed: %v", err)
+		}
+		for _, id := range present {
+			if !strings.Contains(h.out.String(), id) {
+				t.Fatalf("expected %s in list output:\n%s", id, h.out.String())
+			}
+		}
+		for _, id := range absent {
+			if strings.Contains(h.out.String(), id) {
+				t.Fatalf("unexpected %s in list output:\n%s", id, h.out.String())
+			}
+		}
+	}
+
+	oldID := add(other, "old")
+	newID := add(other, "new")
+
+	// A fresh client that caches only the newest secret must still list older ones.
+	getter := seedLoggedInHarness(t, srv.URL, testPassword)
+	if err := getter.run("get", newID); err != nil {
+		t.Fatalf("get failed: %v", err)
+	}
+	assertListed(getter, []string{oldID, newID}, nil)
+
+	// The same holds when the only cached secret was just added.
+	adder := seedLoggedInHarness(t, srv.URL, testPassword, testPassword)
+	addedID := add(adder, "added")
+	assertListed(adder, []string{oldID, newID, addedID}, nil)
+
+	// An add must not hide another client's earlier change from the next incremental sync.
+	remoteID := add(other, "remote")
+	localID := add(adder, "local")
+	assertListed(adder, []string{oldID, newID, addedID, remoteID, localID}, nil)
+
+	// A full download drops a cached secret that was deleted by another client.
+	stale := seedLoggedInHarness(t, srv.URL, testPassword)
+	if err := stale.run("get", newID); err != nil {
+		t.Fatalf("get failed: %v", err)
+	}
+	if err := other.run("delete", newID); err != nil {
+		t.Fatalf("delete failed: %v", err)
+	}
+	assertListed(stale, []string{oldID, addedID, remoteID, localID}, []string{newID})
+
+	// Incremental sync applies the same deletion through its tombstone.
+	assertListed(adder, []string{oldID, addedID, remoteID, localID}, []string{newID})
 }
 
 func TestOfflineCacheFallbackAndFlag(t *testing.T) {

@@ -78,6 +78,46 @@ func TestStoreLoadMissingAndSaveRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSyncSinceRequiresFullSnapshot(t *testing.T) {
+	t1 := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	t2 := t1.Add(time.Minute)
+
+	var d Data
+	d.Put(api.Secret{ID: "s2", UpdatedAt: t2})
+	if !d.LastSyncedAt.IsZero() || d.SyncSince() != nil {
+		t.Fatalf("Put must not mark sync progress")
+	}
+
+	d.ReplaceAll([]api.Secret{{ID: "s1", UpdatedAt: t1}})
+	if since := d.SyncSince(); since == nil || !since.Equal(t1) {
+		t.Fatalf("expected mark %v after snapshot, got %v", t1, since)
+	}
+
+	if _, ok := d.Secrets["s2"]; ok {
+		t.Fatalf("ReplaceAll must drop records missing from the snapshot")
+	}
+
+	d.Put(api.Secret{ID: "s3", UpdatedAt: t2})
+	if since := d.SyncSince(); since == nil || !since.Equal(t1) {
+		t.Fatalf("Put must not move snapshot mark, got %v", since)
+	}
+
+	// Cache files written before snapshot_complete existed must be fully refreshed.
+	path := filepath.Join(t.TempDir(), "cache.json")
+	legacy := `{"user_id":"u","last_synced_at":"2026-12-21T10:00:00Z","secrets":{}}`
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatalf("seed legacy cache: %v", err)
+	}
+
+	loaded, err := NewStore(path).Load()
+	if err != nil {
+		t.Fatalf("load legacy cache failed: %v", err)
+	}
+
+	if loaded.SyncSince() != nil {
+		t.Fatalf("legacy cache must require a full download")
+	}
+}
 func TestStoreLoadMalformedFails(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "cache.json")
 	if err := os.WriteFile(path, []byte("{bad"), 0o600); err != nil {
