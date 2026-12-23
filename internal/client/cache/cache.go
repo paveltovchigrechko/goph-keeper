@@ -1,3 +1,5 @@
+// Package cache persists an encrypted local copy of synced Gophkeeper secrets
+// so the CLI can list and decrypt secrets offline.
 package cache
 
 import (
@@ -18,8 +20,10 @@ const (
 	filePerm = 0o600
 )
 
+// Data holds the cached encrypted secrets and sync time for a single user.
 type Data struct {
-	UserID       string                `json:"user_id"`
+	UserID string `json:"user_id"`
+	// LastSyncedAt is used to sync the local secrets with ones stored on the server.
 	LastSyncedAt time.Time             `json:"last_synced_at,omitempty"`
 	Secrets      map[string]api.Secret `json:"secrets"`
 }
