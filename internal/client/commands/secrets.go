@@ -528,7 +528,7 @@ func (a *app) newUpdateCommand() *cobra.Command {
 				if password == "" {
 					pw, readErr := a.opts.Prompter.ReadPassword("Secret password: ")
 					if readErr != nil {
-						return fmt.Errorf("read secret password: %v", readErr)
+						return fmt.Errorf("read secret password: %w", readErr)
 					}
 					password = pw
 				}
