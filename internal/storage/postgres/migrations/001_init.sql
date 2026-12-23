@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    login VARACHAR(64) NOT NULL UNIQUE,
+    login VARCHAR(64) NOT NULL UNIQUE,
     auth_hash TEXT NOT NULL,
     kdf_salt BYTEA NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
