@@ -258,7 +258,7 @@ func (a *app) uploadNewPayload(cmd *cobra.Command, payload *domain.SecretPayload
 	if err != nil {
 		return fmt.Errorf("create secret: %w", err)
 	}
-	if store, data, cacheErr := a.loadUserCache(cfg.UserID); cacheErr != nil {
+	if store, data, cacheErr := a.loadUserCache(cfg.UserID); cacheErr == nil {
 		data.Put(*created)
 		_ = store.Save(data)
 	}
@@ -585,7 +585,7 @@ func (a *app) newUpdateCommand() *cobra.Command {
 				}
 				return fmt.Errorf("update secret: %w", err)
 			}
-			if store, data, cacheErr := a.loadUserCache(cfg.UserID); cacheErr != nil {
+			if store, data, cacheErr := a.loadUserCache(cfg.UserID); cacheErr == nil {
 				data.Put(*updated)
 				_ = store.Save(data)
 			}
@@ -642,7 +642,7 @@ func (a *app) newDeleteCommand() *cobra.Command {
 				}
 				return fmt.Errorf("delete secret: %w", err)
 			}
-			if store, data, cacheErr := a.loadUserCache(cfg.UserID); cacheErr != nil {
+			if store, data, cacheErr := a.loadUserCache(cfg.UserID); cacheErr == nil {
 				data.Remove(id)
 				_ = store.Save(data)
 			}
