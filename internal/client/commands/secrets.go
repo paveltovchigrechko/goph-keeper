@@ -692,14 +692,14 @@ func readBinaryFile(path string) ([]byte, error) {
 
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("open binary file: %v", err)
+		return nil, fmt.Errorf("open binary file: %w", err)
 	}
 
 	defer func() { _ = f.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(f, MaxBinaryFileBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("read binary file: %v", err)
+		return nil, fmt.Errorf("read binary file: %w", err)
 	}
 
 	if len(data) > MaxBinaryFileBytes {
